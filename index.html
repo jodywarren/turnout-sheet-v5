@@ -3,12 +3,10 @@
 <html lang="en-AU">
 <head>
   <meta charset="UTF-8">
-
   <meta name="viewport"
         content="width=device-width, initial-scale=1">
 
   <title>Turnout Sheet</title>
-
   <link rel="stylesheet" href="styles.css">
 
   <style>
@@ -36,14 +34,18 @@
       padding: 12px 16px;
     }
 
-    #setup label {
+    #setup label,
+    #eventForm label {
       display: block;
       font-weight: bold;
       margin-bottom: 6px;
     }
 
     #setup input,
-    #setup select {
+    #setup select,
+    #eventForm input,
+    #eventForm select,
+    #eventForm textarea {
       width: 100%;
       min-height: 44px;
       padding: 10px;
@@ -63,8 +65,25 @@
       width: 100%;
       margin-top: 12px;
     }
-  </style>
 
+    #eventForm {
+      margin-top: 20px;
+    }
+
+    #eventForm textarea {
+      min-height: 90px;
+      resize: vertical;
+    }
+
+    #nextResponders {
+      background: #246b42;
+      color: white;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
 </head>
 
 <body>
@@ -84,9 +103,74 @@
   <main>
 
     <section id="event">
+
       <h2>Event</h2>
-      <button>Add pager screenshot</button>
-      <button>Enter manually</button>
+
+      <button id="addPagerScreenshot" type="button">
+        Add pager screenshot
+      </button>
+
+      <button id="manualEvent" type="button">
+        Enter manually
+      </button>
+
+      <p id="eventStatus" role="status"></p>
+
+      <form id="eventForm" hidden>
+
+        <p>
+          <label for="eventNumber">Event number</label>
+          <input id="eventNumber" name="number"
+            type="text" placeholder="F2609...">
+        </p>
+
+        <p>
+          <label for="eventDate">Date</label>
+          <input id="eventDate" name="date" type="date">
+        </p>
+
+        <p>
+          <label for="eventTime">Time paged</label>
+          <input id="eventTime" name="time" type="time">
+        </p>
+
+        <p>
+          <label for="eventAddress">Incident address</label>
+          <input id="eventAddress" name="address"
+            type="text" placeholder="Street and suburb">
+        </p>
+
+        <p>
+          <label for="eventCallType">Call type</label>
+          <input id="eventCallType" name="callType"
+            type="text" placeholder="e.g. Car accident">
+        </p>
+
+        <p>
+          <label for="eventRole">Our brigade's response</label>
+          <select id="eventRole" name="role">
+            <option value="">Unknown</option>
+            <option value="Primary">Primary</option>
+            <option value="Support">Support</option>
+          </select>
+        </p>
+
+        <p>
+          <label for="eventNotes">Additional information</label>
+          <textarea id="eventNotes" name="notes"
+            placeholder="Pager message or notes"></textarea>
+        </p>
+
+        <button id="nextResponders" type="submit">
+          Next: Responders
+        </button>
+
+        <button id="clearEvent" type="button">
+          Clear draft
+        </button>
+
+      </form>
+
     </section>
 
     <section id="responders" hidden>
@@ -103,8 +187,6 @@
 
     <h2>Administration</h2>
     <p>Test mode only</p>
-
-    <!-- BRIGADES -->
 
     <details>
 
@@ -141,8 +223,6 @@
       </div>
 
     </details>
-
-    <!-- MEMBERS -->
 
     <details>
 
@@ -187,8 +267,6 @@
       </div>
 
     </details>
-
-    <!-- STATIONS -->
 
     <details>
 
@@ -237,8 +315,6 @@
 
     </details>
 
-    <!-- APPLIANCES -->
-
     <details>
 
       <summary>Appliances</summary>
@@ -277,13 +353,14 @@
 
   </dialog>
 
-  <footer>Version 6.1.2</footer>
+  <footer>Version 6.2.0</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
+  <script src="event.js"></script>
 
 </body>
 </html>
