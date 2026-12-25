@@ -1,45 +1,129 @@
 
-// BRIGADE SETTINGS
+(() => {
+  const storageKey = "turnoutDemoBrigades";
 
-const setupForm = document.getElementById("setupForm");
-const brigadeName = document.getElementById("brigadeName");
-const brigadeCode = document.getElementById("brigadeCode");
-const setupStatus = document.getElementById("setupStatus");
+  const form = document.getElementById("setupForm");
+  const name = document.getElementById("brigadeName");
+  const code = document.getElementById("brigadeCode");
+  const status = document.getElementById("setupStatus");
+  const saveButton = form.querySelector('button[type="submit"]');
 
-
-// LOAD SAVED SETTINGS
-
-let brigadeSettings = {};
-
-try {
-  brigadeSettings = JSON.parse(
-    localStorage.getItem("turnoutSetupV6")
-  ) || {};
-} catch {
-  brigadeSettings = {};
-}
-
-brigadeName.value = brigadeSettings.name || "";
-brigadeCode.value = brigadeSettings.code || "";
-
-
-// SAVE SETTINGS
-
-setupForm.addEventListener("submit", event => {
-  event.preventDefault();
-
-  brigadeSettings.name = brigadeName.value.trim();
-  brigadeSettings.code = brigadeCode.value.trim().toUpperCase();
+  let brigades = [];
+  let editingCode = null;
 
   try {
-    localStorage.setItem(
-      "turnoutSetupV6",
-      JSON.stringify(brigadeSettings)
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved)) brigades = saved;
+  } catch {
+    brigades = [];
+  }
+
+  const list = document.createElement("div");
+  status.after(list);
+
+  function saveBrigades(updated) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+      brigades = updated;
+      return true;
+    } catch {
+      status.textContent = "Unable to save to this device.";
+      return false;
+    }
+  }
+
+  function resetForm() {
+    form.reset();
+    editingCode = null;
+    saveButton.textContent = "Save brigade";
+  }
+
+  function renderBrigades() {
+    list.replaceChildren();
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Registered brigades";
+    list.appendChild(heading);
+
+    if (!brigades.length) {
+      list.append("No brigades registered.");
+      return;
+    }
+
+    brigades.forEach(brigade => {
+      const row = document.createElement("p");
+
+      const title = document.createElement("strong");
+      title.textContent = `${brigade.name} (${brigade.code})`;
+
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "Edit";
+
+      edit.onclick = () => {
+        name.value = brigade.name;
+        code.value = brigade.code;
+        editingCode = brigade.code;
+        saveButton.textContent = "Update brigade";
+        status.textContent = "Editing " + brigade.name;
+        name.focus();
+      };
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+
+      remove.onclick = () => {
+        if (!confirm("Remove " + brigade.name + "?")) return;
+
+        const updated = brigades.filter(
+          b => b.code !== brigade.code
+        );
+
+        if (saveBrigades(updated)) {
+          resetForm();
+          renderBrigades();
+          status.textContent = "Brigade removed.";
+        }
+      };
+
+      row.append(title, " ", edit, " ", remove);
+      list.appendChild(row);
+    });
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+
+    const brigade = {
+      name: name.value.trim(),
+      code: code.value.trim().toUpperCase()
+    };
+
+    if (!brigade.name || !brigade.code) {
+      status.textContent = "Please complete both fields.";
+      return;
+    }
+
+    if (brigades.some(b =>
+      b.code === brigade.code && b.code !== editingCode
+    )) {
+      status.textContent = "This abbreviation already exists.";
+      return;
+    }
+
+    const updated = brigades.filter(
+      b => b.code !== editingCode
     );
 
-    brigadeCode.value = brigadeSettings.code;
-    setupStatus.textContent = "Brigade settings saved.";
-  } catch {
-    setupStatus.textContent = "Unable to save settings.";
-  }
-});
+    updated.push(brigade);
+
+    if (saveBrigades(updated)) {
+      resetForm();
+      renderBrigades();
+      status.textContent = "Brigade saved.";
+    }
+  });
+
+  renderBrigades();
+})();
