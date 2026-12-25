@@ -125,6 +125,17 @@
       margin-top: 3px;
     }
     #responders .crew-results p { padding: 0 10px; }
+    #responders .member-flags { margin-top: 8px; }
+    #responders .member-flags button { font-size: 0.9rem; }
+    #responders .member-flags .ba-flag[aria-pressed="true"] {
+      background: #246b42;
+      border-color: #246b42;
+      color: white;
+    }
+    #responders .member-flags button[aria-pressed="true"]::after {
+      content: " ✓";
+      font-weight: bold;
+    }
     #responders .attendance-panel {
       border: 1px solid var(--border, #cccccc);
       border-radius: 8px;
@@ -315,7 +326,7 @@
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.3.2</footer>
+  <footer>Version 6.3.3</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
@@ -323,6 +334,6 @@
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
   <script src="event.js?v=6300"></script>
-  <script src="responders.js?v=6320"></script>
+  <script src="responders.js?v=6330"></script>
 </body>
 </html>
