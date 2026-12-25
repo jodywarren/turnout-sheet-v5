@@ -74,6 +74,46 @@
 
   <p id="setupStatus" role="status"></p>
 
+<hr>
+
+<h3>Member registration</h3>
+
+<form id="memberForm">
+
+  <p>
+    <label for="memberFirstName">First name</label>
+    <input id="memberFirstName" type="text" required>
+  </p>
+
+  <p>
+    <label for="memberLastName">Surname</label>
+    <input id="memberLastName" type="text" required>
+  </p>
+
+  <p>
+    <label for="memberBrigade">Brigade</label>
+    <select id="memberBrigade" required>
+      <option value="">Select brigade</option>
+    </select>
+  </p>
+
+  <p>
+    <label for="memberPhone">Mobile number</label>
+    <input id="memberPhone" type="tel"
+      placeholder="04XX XXX XXX">
+  </p>
+
+  <button type="submit" disabled>Save member</button>
+
+</form>
+
+<p id="memberStatus" role="status"></p>
+
+<h3>Registered members</h3>
+<div id="memberList"></div>
+
+<hr>
+
   <button id="closeSetup">Close</button>
 </dialog>
 
