@@ -95,10 +95,13 @@
   form.addEventListener("submit", event => {
     event.preventDefault();
 
-    const brigade = {
-      name: name.value.trim(),
-      code: code.value.trim().toUpperCase()
-    };
+const existing = brigades.find(b => b.code === editingCode);
+
+const brigade = {
+  id: existing?.id || editingCode || crypto.randomUUID(),
+  name: name.value.trim(),
+  code: code.value.trim().toUpperCase()
+};
 
     if (!brigade.name || !brigade.code) {
       status.textContent = "Please complete both fields.";
