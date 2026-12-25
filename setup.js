@@ -145,6 +145,7 @@
 
         saveButton.textContent = "Update brigade";
         status.textContent = "Editing " + brigade.name;
+
         name.focus();
       };
 
@@ -158,20 +159,36 @@
             localStorage.getItem("turnoutDemoMembers") || "[]"
           );
 
-          if (!Array.isArray(linkedMembers)) {
-            throw new Error("Invalid member list");
+          const linkedStations = JSON.parse(
+            localStorage.getItem("turnoutDemoStations") || "[]"
+          );
+
+          if (!Array.isArray(linkedMembers) ||
+              !Array.isArray(linkedStations)) {
+            throw new Error("Invalid database");
           }
 
+          const brigadeId = brigade.id || brigade.code;
+
           if (linkedMembers.some(
-            m => m.brigadeId === (brigade.id || brigade.code)
+            m => m.brigadeId === brigadeId
           )) {
             status.textContent =
               "Remove or transfer the brigade's members first.";
             return;
           }
+
+          if (linkedStations.some(
+            s => s.brigadeId === brigadeId
+          )) {
+            status.textContent =
+              "Remove or transfer the brigade's stations first.";
+            return;
+          }
+
         } catch {
           status.textContent =
-            "Unable to check registered members.";
+            "Unable to check associated records.";
           return;
         }
 
