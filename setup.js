@@ -8,18 +8,30 @@
   const status = document.getElementById("setupStatus");
   const saveButton = form.querySelector('button[type="submit"]');
 
-  let brigades = [];
-  let editingCode = null;
+  const oldRecipient = document.getElementById("reportRecipient");
+  const recipient = document.createElement("select");
 
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved)) brigades = saved;
-  } catch {
-    brigades = [];
+  recipient.id = "reportRecipient";
+  oldRecipient.replaceWith(recipient);
+
+  function readList(key) {
+    try {
+      const data = JSON.parse(localStorage.getItem(key));
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
   }
+
+  let brigades = readList(storageKey);
+  let editingCode = null;
 
   const list = document.createElement("div");
   status.after(list);
+
+  function getMembers() {
+    return readList("turnoutDemoMembers");
+  }
 
   function saveBrigades(updated) {
     try {
@@ -35,10 +47,55 @@
     }
   }
 
+  function updateRecipientOptions() {
+    const brigade = brigades.find(
+      b => b.code === editingCode
+    );
+
+    recipient.replaceChildren();
+
+    if (!brigade) {
+      recipient.add(new Option("Save brigade first", ""));
+      recipient.disabled = true;
+      return;
+    }
+
+    const members = getMembers()
+      .filter(m =>
+        m.brigadeId === (brigade.id || brigade.code) &&
+        m.phone && m.phone.trim()
+      )
+      .sort((a, b) =>
+        a.lastName.localeCompare(b.lastName)
+      );
+
+    recipient.add(new Option(
+      members.length
+        ? "Select report recipient"
+        : "Add members with mobile numbers first",
+      ""
+    ));
+
+    members.forEach(member => {
+      recipient.add(new Option(
+        `${member.firstName} ${member.lastName}`,
+        member.id
+      ));
+    });
+
+    recipient.disabled = members.length === 0;
+    recipient.value = brigade.recipientId || "";
+
+    if (recipient.selectedIndex < 0) {
+      recipient.value = "";
+    }
+  }
+
   function resetForm() {
     form.reset();
     editingCode = null;
     saveButton.textContent = "Save brigade";
+    updateRecipientOptions();
   }
 
   function renderBrigades() {
@@ -58,10 +115,22 @@
     );
 
     sorted.forEach(brigade => {
-      const row = document.createElement("p");
+      const row = document.createElement("div");
 
       const title = document.createElement("strong");
       title.textContent = `${brigade.name} (${brigade.code})`;
+
+      const member = getMembers().find(m =>
+        m.id === brigade.recipientId &&
+        m.brigadeId === (brigade.id || brigade.code) &&
+        m.phone && m.phone.trim()
+      );
+
+      const details = document.createElement("p");
+
+      details.textContent = member
+        ? `Report recipient: ${member.firstName} ${member.lastName}`
+        : "Report recipient: Not nominated";
 
       const edit = document.createElement("button");
       edit.type = "button";
@@ -71,6 +140,9 @@
         name.value = brigade.name;
         code.value = brigade.code;
         editingCode = brigade.code;
+
+        updateRecipientOptions();
+
         saveButton.textContent = "Update brigade";
         status.textContent = "Editing " + brigade.name;
         name.focus();
@@ -116,7 +188,15 @@
         }
       };
 
-      row.append(title, " ", edit, " ", remove);
+      row.append(
+        title,
+        details,
+        edit,
+        " ",
+        remove,
+        document.createElement("hr")
+      );
+
       list.appendChild(row);
     });
   }
@@ -132,7 +212,8 @@
       ...existing,
       id: existing?.id || editingCode || crypto.randomUUID(),
       name: name.value.trim(),
-      code: code.value.trim().toUpperCase()
+      code: code.value.trim().toUpperCase(),
+      recipientId: recipient.value
     };
 
     if (!brigade.name || !brigade.code) {
@@ -144,6 +225,15 @@
       b.code === brigade.code && b.code !== editingCode
     )) {
       status.textContent = "This abbreviation already exists.";
+      return;
+    }
+
+    if (brigade.recipientId && !getMembers().some(m =>
+      m.id === brigade.recipientId &&
+      m.brigadeId === brigade.id &&
+      m.phone && m.phone.trim()
+    )) {
+      status.textContent = "Please select a valid recipient.";
       return;
     }
 
@@ -160,5 +250,11 @@
     }
   });
 
+  window.addEventListener("membersUpdated", () => {
+    updateRecipientOptions();
+    renderBrigades();
+  });
+
+  updateRecipientOptions();
   renderBrigades();
 })();
