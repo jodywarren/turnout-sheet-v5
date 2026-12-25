@@ -62,6 +62,89 @@
     }
   }
 
+  const agencyStatusValues = ["Unknown", "Notified", "Notified and attended"];
+  const controllerAgencyValues = ["Unknown", "CFA", "FRV", "Police", "Ambulance Victoria", "SES", "Other"];
+  let lastControllerAgency = "";
+
+  function fieldValue(name) {
+    return form.elements.namedItem(name).value.trim();
+  }
+
+  function setField(name, value) {
+    form.elements.namedItem(name).value = typeof value === "string" ? value : "";
+  }
+
+  function agencyStatus(name) {
+    const value = fieldValue(name);
+    return agencyStatusValues.includes(value) ? value : "";
+  }
+
+  function collectAgencies() {
+    const police = { status: agencyStatus("policeStatus") };
+    // Do not retain police attendance details if attendance is corrected.
+    if (police.status === "Notified and attended") {
+      police.name = fieldValue("policeName");
+      police.number = fieldValue("policeNumber");
+      police.station = fieldValue("policeStation");
+    }
+    const otherName = fieldValue("otherAgencyName");
+    return {
+      police,
+      ambulance: { status: agencyStatus("ambulanceStatus") },
+      frv: { status: agencyStatus("frvStatus") },
+      ses: { status: agencyStatus("sesStatus") },
+      other: { name: otherName, status: otherName ? agencyStatus("otherAgencyStatus") : "" }
+    };
+  }
+
+  function collectController() {
+    const agency = fieldValue("controllerAgency");
+    const controller = { agency: controllerAgencyValues.includes(agency) ? agency : "" };
+    if (controller.agency && controller.agency !== "Unknown") {
+      controller.name = fieldValue("controllerName");
+      if (controller.agency === "Other") controller.agencyName = fieldValue("controllerAgencyName");
+      if (controller.agency === "Police") {
+        controller.number = fieldValue("controllerNumber");
+        controller.station = fieldValue("controllerStation");
+      }
+    }
+    return controller;
+  }
+
+  function updateAgencyVisibility() {
+    const policeAttended = agencyStatus("policeStatus") === "Notified and attended";
+    document.getElementById("policeAttendanceDetails").hidden = !policeAttended;
+    document.getElementById("otherAgencyDetails").hidden = !fieldValue("otherAgencyName");
+    const controller = fieldValue("controllerAgency");
+    document.getElementById("controllerDetails").hidden =
+      !controllerAgencyValues.includes(controller) || controller === "Unknown";
+    document.getElementById("controllerOtherDetails").hidden = controller !== "Other";
+    document.getElementById("controllerPoliceDetails").hidden = controller !== "Police";
+  }
+
+  function restoreAgencies(saved) {
+    const agencies = saved.agencies || {};
+    const controller = saved.controller || {};
+    setField("policeStatus", agencies.police?.status);
+    setField("policeName", agencies.police?.name);
+    setField("policeNumber", agencies.police?.number);
+    setField("policeStation", agencies.police?.station);
+    setField("ambulanceStatus", agencies.ambulance?.status);
+    setField("frvStatus", agencies.frv?.status);
+    setField("sesStatus", agencies.ses?.status);
+    setField("otherAgencyName", agencies.other?.name);
+    setField("otherAgencyStatus", agencies.other?.status);
+    setField("controllerAgency", controller.agency);
+    setField("controllerAgencyName", controller.agencyName);
+    setField("controllerName", controller.name);
+    setField("controllerNumber", controller.number);
+    setField("controllerStation", controller.station);
+    lastControllerAgency = fieldValue("controllerAgency");
+    updateAgencyVisibility();
+    document.getElementById("agencyDetails").open =
+      Object.values(collectAgencies()).some(a => a.status || a.name) || Boolean(collectController().agency);
+  }
+
   function collectEvent() {
     return {
       id: draftId,
@@ -72,7 +155,9 @@
       callType: form.elements.callType.value.trim(),
       role: form.elements.role.value,
       notes: form.elements.notes.value.trim(),
-      pager: pagerData
+      pager: pagerData,
+      agencies: collectAgencies(),
+      controller: collectController()
     };
   }
 
@@ -152,6 +237,7 @@
       const field = form.elements.namedItem(key);
       if (field && typeof saved[key] === "string") field.value = saved[key];
     });
+    restoreAgencies(saved);
     if (!["Primary", "Support"].includes(role.value)) role.value = "";
     if (Object.values(saved).some(value => value)) {
       form.hidden = false;
@@ -170,7 +256,11 @@
   screenshot.addEventListener("click", () => {
     if (reading) return;
     const current = collectEvent();
-    if (Object.values(current).some(Boolean) &&
+    const hasDraft = Boolean(current.id || current.number || current.address ||
+      current.date || current.time || current.callType || current.role || current.notes ||
+      current.pager || current.controller.agency ||
+      Object.values(current.agencies).some(a => a.status || a.name));
+    if (hasDraft &&
         !confirm("Start a new incident and replace the current draft?")) return;
     fileInput.value = "";
     fileInput.click();
@@ -198,6 +288,7 @@
       const matched = matchBrigades(result.text, parsed);
       const newId = crypto.randomUUID();
       form.reset();
+      restoreAgencies({});
       draftId = newId;
       form.elements.number.value = parsed.event || "";
       form.elements.date.value = parsed.date || "";
@@ -236,8 +327,23 @@
     }
   });
 
-  form.addEventListener("input", saveEvent);
-  form.addEventListener("change", saveEvent);
+  function onEventEdit() {
+    // Prevent details from the previous controller being attributed to a new agency.
+    const controllerAgency = fieldValue("controllerAgency");
+    if (controllerAgency !== lastControllerAgency) {
+      ["controllerName", "controllerAgencyName", "controllerNumber", "controllerStation"]
+        .forEach(name => setField(name, ""));
+      lastControllerAgency = controllerAgency;
+    }
+    if (agencyStatus("policeStatus") !== "Notified and attended") {
+      ["policeName", "policeNumber", "policeStation"].forEach(name => setField(name, ""));
+    }
+    if (!fieldValue("otherAgencyName")) setField("otherAgencyStatus", "");
+    updateAgencyVisibility();
+    saveEvent();
+  }
+  form.addEventListener("input", onEventEdit);
+  form.addEventListener("change", onEventEdit);
 
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -263,6 +369,7 @@
     try {
       localStorage.removeItem(storageKey);
       form.reset();
+      restoreAgencies({});
       role.value = "";
       draftId = null;
       pagerData = null;
