@@ -65,33 +65,40 @@
     } finally { clearTimeout(timer); }
   }
 
-  async function locate(address, key) {
+  // A lower-precision result can be useful for a rounded estimate, but
+  // never represents a verified incident point. Preserve that distinction.
+  async function locate(address, key, label) {
     const text = /\b(?:VIC|Victoria)\b/i.test(address) ? address : address + ", Victoria";
     const data = await getJson("geocode/search", {
       text, filter: "countrycode:au", limit: "1", format: "json", lang: "en"
     }, key);
     const p = data?.results?.[0];
     const confidence = p?.rank?.confidence;
+    const streetReliable = Number(p?.rank?.confidence_street_level) >= 0.90 &&
+      Number(p?.rank?.confidence_city_level) >= 0.90;
     if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) ||
         p.lat < -90 || p.lat > 90 || p.lon < -180 || p.lon > 180 ||
         String(p.country_code || "").toLowerCase() !== "au" ||
         !(/^(VIC|Victoria)$/i.test(String(p.state_code || "")) ||
           /^Victoria$/i.test(String(p.state || ""))) ||
         !["building","amenity","street"].includes(p.result_type) ||
-        typeof confidence !== "number" || confidence < 0.75 ||
+        !(typeof confidence === "number" && confidence >= 0.75 || streetReliable) ||
         !String(p.formatted || "").trim()) {
-      throw Error("Address not matched reliably. Check the address or enter km manually.");
+      throw Error(label + " address could not be matched reliably. Include the suburb and postcode, or enter km manually.");
     }
-    // A road-only match is insufficient for a numbered address or intersection.
     const numbered = /^\s*\d/.test(address);
+    const requestedNumber = address.match(/^\s*(\d+[A-Za-z]?)(?=\s)/)?.[1];
     const corner = /\b(?:CNR|CORNER|INTERSECTION|JUNCTION)\b/i.test(address) || /\s&\s/.test(address);
-    if (p.result_type === "street" && (numbered || corner)) {
-      throw Error("Only a street was matched, not the exact location. Enter km manually.");
+    let warning = "";
+    if (p.result_type === "street") warning = "Street only; exact point not matched.";
+    else if (corner) warning = "Intersection not verified.";
+    else if (numbered && (!requestedNumber ||
+      String(p.housenumber || "").toLowerCase() !== requestedNumber.toLowerCase())) {
+      warning = "Street number not verified.";
+    } else if (typeof confidence !== "number" || confidence < 0.75) {
+      warning = "Partial address match.";
     }
-    if (numbered && !p.housenumber) {
-      throw Error("House number not matched. Check the address or enter km manually.");
-    }
-    return { lat:p.lat, lon:p.lon, formatted:String(p.formatted) };
+    return { lat:p.lat, lon:p.lon, formatted:String(p.formatted), warning };
   }
 
   async function roadKm(station, eventAddress) {
@@ -99,7 +106,7 @@
     if (!validKey(key)) throw Error("Set up the map test key first.");
     const origin = String(station || "").trim(), destination = String(eventAddress || "").trim();
     if (!origin || !destination) throw Error("Enter the station and event addresses first.");
-    const [a,b] = await Promise.all([locate(origin, key), locate(destination, key)]);
+    const [a,b] = await Promise.all([locate(origin, key, "Station"), locate(destination, key, "Event")]);
     const data = await getJson("routing", {
       waypoints: a.lat + "," + a.lon + "|" + b.lat + "," + b.lon,
       mode: "drive", units: "metric", format: "geojson"
@@ -108,7 +115,13 @@
     if (!Number.isFinite(metres) || metres < 0) {
       throw Error("No usable road route found. Enter the distance manually.");
     }
-    return { km:Math.round(metres / 1000), metres, origin:a.formatted, destination:b.formatted };
+    return {
+      km:Math.round(metres / 1000), metres,
+      origin:a.formatted, destination:b.formatted,
+      originPoint:{lat:a.lat,lon:a.lon,warning:a.warning},
+      destinationPoint:{lat:b.lat,lon:b.lon,warning:b.warning},
+      approximate:Boolean(a.warning || b.warning)
+    };
   }
 
   window.TurnoutDistance = Object.freeze({ isConfigured: () => validKey(getKey()), roadKm });
