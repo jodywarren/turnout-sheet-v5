@@ -453,7 +453,7 @@
       } catch (error) {
         if (distanceJobs.get(truck.id) === job && distanceStillCurrent(job)) {
           const message = String(error?.message || "");
-          const safe = /^(Map service|Check the restricted|Map request limit|Address not matched|Only a street|House number|No usable road|Set up the map|Enter the station)/.test(message);
+          const safe = /^(Map service|Check the restricted|Map request limit|Address not matched|Station address|Event address|Only a street|House number|No usable road|Set up the map|Enter the station)/.test(message);
           distanceNotes.set(truck.id, safe ? message : "Could not calculate distance. Enter km manually.");
         }
       } finally {
@@ -472,20 +472,37 @@
     if (previous && distanceStillCurrent(previous.job)) {
       const {job, result} = previous;
       const review = element("div", undefined, "distance-review");
+      review.append(element("strong", (result.approximate ? "Approximate road estimate: " : "Road estimate: ") + result.km + " km"));
+      function matchedLocation(label, address, point) {
+        const row = element("div", undefined, "distance-match");
+        row.append(element("p", label + ": " + address));
+        if (point?.warning) row.append(element("p", point.warning, "distance-warning"));
+        if (Number.isFinite(point?.lat) && Number.isFinite(point?.lon)) {
+          const link = element("a", "Check " + label.toLowerCase() + " point on map");
+          link.href = "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(point.lat) +
+            "&mlon=" + encodeURIComponent(point.lon) + "#map=18/" + point.lat + "/" + point.lon;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          row.append(link);
+        }
+        return row;
+      }
       review.append(
-        element("strong", "Road estimate: " + result.km + " km"),
-        element("p", "Station match: " + result.origin),
-        element("p", "Event match: " + result.destination),
-        element("p", "Check both matches. This is a passenger-car road estimate, not the recorded appliance route.")
+        matchedLocation("Station match", result.origin, result.originPoint),
+        matchedLocation("Event match", result.destination, result.destinationPoint),
+        element("p", result.approximate
+          ? "A street or partial match may be some distance from the actual location. Check the map points before accepting, or enter km manually."
+          : "Check both matches. This is a passenger-car road estimate, not the recorded appliance route.")
       );
-      review.append(button("Use " + result.km + " km", () => {
+      review.append(button((result.approximate ? "Use approximate " : "Use ") + result.km + " km", () => {
         if (!distanceStillCurrent(job)) {
           distanceResults.delete(truck.id);
           render("Address or distance changed. Recalculate the estimate.");
           return;
         }
+        if (result.approximate && !confirm("This is an approximate distance, not a verified address-to-address route. Have you checked the matched locations and confirmed this distance is suitable?")) return;
         truck.km = String(result.km);
-        truck.distanceSource = "geoapify_estimate";
+        truck.distanceSource = result.approximate ? "geoapify_street_estimate" : "geoapify_estimate";
         distanceResults.delete(truck.id);
         distanceNotes.delete(truck.id);
         const ok = save();
@@ -497,8 +514,10 @@
       }), distanceAttribution());
       panel.append(review);
     }
-    if (truck.distanceSource === "geoapify_estimate") {
-      panel.append(element("p", "Saved map estimate. Edit km if the actual route differs."), distanceAttribution());
+    if (["geoapify_estimate", "geoapify_street_estimate"].includes(truck.distanceSource)) {
+      panel.append(element("p", truck.distanceSource === "geoapify_street_estimate"
+        ? "Saved approximate map estimate (partial address match). Edit km if needed."
+        : "Saved map estimate. Edit km if the actual route differs."), distanceAttribution());
     }
     return panel;
   }
