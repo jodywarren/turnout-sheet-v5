@@ -41,88 +41,126 @@
 
   </main>
 
+  <dialog id="setup">
 
+    <h2>Administration</h2>
+    <p>Test mode only</p>
 
-<dialog id="setup">
-  <h2>Administration</h2>
+    <h3>Brigade registration</h3>
 
-  <p>Test mode only</p>
+    <form id="setupForm">
+      <p>
+        <label for="brigadeName">Brigade name</label>
+        <input id="brigadeName" type="text"
+          placeholder="Brigade name" required>
+      </p>
 
-  <h3>Brigade registration</h3>
+      <p>
+        <label for="brigadeCode">Pager abbreviation</label>
+        <input id="brigadeCode" type="text"
+          placeholder="e.g. CONN" required>
+      </p>
 
-  <form id="setupForm">
-    <p>
-      <label for="brigadeName">Brigade name</label>
-      <input id="brigadeName" type="text"
-        placeholder="Brigade name" required>
-    </p>
+      <p>
+        <label for="reportRecipient">Report recipient</label>
+        <input id="reportRecipient" type="text"
+          placeholder="Select after adding members" disabled>
+      </p>
 
-    <p>
-      <label for="brigadeCode">Pager abbreviation</label>
-      <input id="brigadeCode" type="text"
-        placeholder="e.g. CONN" required>
-    </p>
+      <button type="submit">Save brigade</button>
+    </form>
 
-    <p>
-      <label for="reportRecipient">Report recipient</label>
-      <input id="reportRecipient" type="text"
-        placeholder="Select after adding members" disabled>
-    </p>
+    <p id="setupStatus" role="status"></p>
 
-    <button type="submit">Save brigade</button>
-  </form>
+    <hr>
 
-  <p id="setupStatus" role="status"></p>
+    <h3>Member registration</h3>
 
-<hr>
+    <form id="memberForm">
 
-<h3>Member registration</h3>
+      <p>
+        <label for="memberFirstName">First name</label>
+        <input id="memberFirstName" type="text" required>
+      </p>
 
-<form id="memberForm">
+      <p>
+        <label for="memberLastName">Surname</label>
+        <input id="memberLastName" type="text" required>
+      </p>
 
-  <p>
-    <label for="memberFirstName">First name</label>
-    <input id="memberFirstName" type="text" required>
-  </p>
+      <p>
+        <label for="memberBrigade">Brigade</label>
+        <select id="memberBrigade" required>
+          <option value="">Select brigade</option>
+        </select>
+      </p>
 
-  <p>
-    <label for="memberLastName">Surname</label>
-    <input id="memberLastName" type="text" required>
-  </p>
+      <p>
+        <label for="memberPhone">Mobile number</label>
+        <input id="memberPhone" type="tel"
+          placeholder="04XX XXX XXX">
+      </p>
 
-  <p>
-    <label for="memberBrigade">Brigade</label>
-    <select id="memberBrigade" required>
-      <option value="">Select brigade</option>
-    </select>
-  </p>
+      <button type="submit" disabled>Save member</button>
 
-  <p>
-    <label for="memberPhone">Mobile number</label>
-    <input id="memberPhone" type="tel"
-      placeholder="04XX XXX XXX">
-  </p>
+    </form>
 
-  <button type="submit" disabled>Save member</button>
+    <p id="memberStatus" role="status"></p>
 
-</form>
+    <h3>Registered members</h3>
+    <div id="memberList"></div>
 
-<p id="memberStatus" role="status"></p>
+    <hr>
 
-<h3>Registered members</h3>
-<div id="memberList"></div>
+    <h3>Station registration</h3>
 
-<hr>
+    <form id="stationForm">
 
-  <button id="closeSetup">Close</button>
-</dialog>
+      <p>
+        <label for="stationName">Station name</label>
+        <input id="stationName" type="text" required>
+      </p>
 
+      <p>
+        <label for="stationBrigade">Brigade</label>
+        <select id="stationBrigade" required>
+          <option value="">Select brigade</option>
+        </select>
+      </p>
 
- <footer>Version 6.0.9</footer>
+      <p>
+        <label for="stationAddress">Station address</label>
+        <input id="stationAddress" type="text"
+          placeholder="Street address, suburb, state"
+          required>
+      </p>
 
-<script src="app.js"></script>
-<script src="setup.js"></script>
-<script src="members.js"></script>
+      <p>
+        <label for="stationPager">Pager abbreviation (optional)</label>
+        <input id="stationPager" type="text">
+      </p>
+
+      <button type="submit" disabled>Save station</button>
+
+    </form>
+
+    <p id="stationStatus" role="status"></p>
+
+    <h3>Registered stations</h3>
+    <div id="stationList"></div>
+
+    <hr>
+
+    <button id="closeSetup">Close</button>
+
+  </dialog>
+
+  <footer>Version 6.1.0</footer>
+
+  <script src="app.js"></script>
+  <script src="setup.js"></script>
+  <script src="members.js"></script>
+  <script src="stations.js"></script>
 
 </body>
 </html>
