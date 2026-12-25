@@ -46,6 +46,25 @@
     #closeSetup { width: 100%; margin-top: 12px; }
     #eventForm { margin-top: 20px; }
     #eventForm textarea { min-height: 90px; resize: vertical; }
+    #agencyDetails {
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 8px;
+      margin: 16px 0;
+    }
+    #agencyDetails summary {
+      padding: 14px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    #agencyDetails .agency-fields { padding: 0 12px 12px; }
+    #agencyDetails p { margin: 12px 0; }
+    #agencyDetails h3 { margin: 18px 0 10px; font-size: 1.05rem; }
+    #agencyDetails .agency-extra {
+      margin: 8px 0;
+      padding-left: 12px;
+      border-left: 3px solid var(--border, #cccccc);
+    }
+    #agencyDetails .agency-extra label { font-weight: normal; }
     #nextResponders, #nextSend {
       background: #246b42;
       color: white;
@@ -201,6 +220,113 @@
             <option value="Support">Support</option>
           </select>
         </p>
+        <details id="agencyDetails">
+          <summary>Other agencies and incident controller</summary>
+          <div class="agency-fields">
+            <h3>Other agencies</h3>
+          <p>
+            <label for="policeStatus">Police</label>
+            <select id="policeStatus" name="policeStatus">
+              <option value="">Not recorded</option>
+              <option value="Unknown">Unknown</option>
+              <option value="Notified">Notified</option>
+              <option value="Notified and attended">Notified and attended</option>
+            </select>
+          </p>
+            <div id="policeAttendanceDetails" class="agency-extra" hidden>
+          <p>
+            <label for="policeName">Police member name</label>
+            <input id="policeName" name="policeName" type="text" placeholder="If known">
+          </p>
+          <p>
+            <label for="policeNumber">Police member number</label>
+            <input id="policeNumber" name="policeNumber" type="text" placeholder="If known">
+          </p>
+          <p>
+            <label for="policeStation">Police station</label>
+            <input id="policeStation" name="policeStation" type="text" placeholder="If known">
+          </p>
+            </div>
+          <p>
+            <label for="ambulanceStatus">Ambulance Victoria</label>
+            <select id="ambulanceStatus" name="ambulanceStatus">
+              <option value="">Not recorded</option>
+              <option value="Unknown">Unknown</option>
+              <option value="Notified">Notified</option>
+              <option value="Notified and attended">Notified and attended</option>
+            </select>
+          </p>
+          <p>
+            <label for="frvStatus">FRV</label>
+            <select id="frvStatus" name="frvStatus">
+              <option value="">Not recorded</option>
+              <option value="Unknown">Unknown</option>
+              <option value="Notified">Notified</option>
+              <option value="Notified and attended">Notified and attended</option>
+            </select>
+          </p>
+          <p>
+            <label for="sesStatus">SES</label>
+            <select id="sesStatus" name="sesStatus">
+              <option value="">Not recorded</option>
+              <option value="Unknown">Unknown</option>
+              <option value="Notified">Notified</option>
+              <option value="Notified and attended">Notified and attended</option>
+            </select>
+          </p>
+          <p>
+            <label for="otherAgencyName">Other agency (optional)</label>
+            <input id="otherAgencyName" name="otherAgencyName" type="text" placeholder="Agency name">
+          </p>
+            <div id="otherAgencyDetails" hidden>
+          <p>
+            <label for="otherAgencyStatus">Other agency attendance</label>
+            <select id="otherAgencyStatus" name="otherAgencyStatus">
+              <option value="">Not recorded</option>
+              <option value="Unknown">Unknown</option>
+              <option value="Notified">Notified</option>
+              <option value="Notified and attended">Notified and attended</option>
+            </select>
+          </p>
+            </div>
+            <h3>Incident controller</h3>
+          <p>
+            <label for="controllerAgency">Controller agency</label>
+            <select id="controllerAgency" name="controllerAgency">
+              <option value="">Not recorded</option>
+              <option value="Unknown">Unknown</option>
+              <option value="CFA">CFA</option>
+              <option value="FRV">FRV</option>
+              <option value="Police">Police</option>
+              <option value="Ambulance Victoria">Ambulance Victoria</option>
+              <option value="SES">SES</option>
+              <option value="Other">Other</option>
+            </select>
+          </p>
+            <div id="controllerDetails" class="agency-extra" hidden>
+              <div id="controllerOtherDetails" hidden>
+          <p>
+            <label for="controllerAgencyName">Agency name</label>
+            <input id="controllerAgencyName" name="controllerAgencyName" type="text" placeholder="If known">
+          </p>
+              </div>
+          <p>
+            <label for="controllerName">Incident controller name</label>
+            <input id="controllerName" name="controllerName" type="text" placeholder="If known">
+          </p>
+              <div id="controllerPoliceDetails" hidden>
+          <p>
+            <label for="controllerNumber">Police controller number</label>
+            <input id="controllerNumber" name="controllerNumber" type="text" placeholder="If known">
+          </p>
+          <p>
+            <label for="controllerStation">Police controller station</label>
+            <input id="controllerStation" name="controllerStation" type="text" placeholder="If known">
+          </p>
+              </div>
+            </div>
+          </div>
+        </details>
         <p>
           <label for="eventNotes">Additional information</label>
           <textarea id="eventNotes" name="notes" placeholder="Pager message or notes"></textarea>
@@ -326,14 +452,14 @@
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.3.3</footer>
+  <footer>Version 6.3.4</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
-  <script src="event.js?v=6300"></script>
+  <script src="event.js?v=6340"></script>
   <script src="responders.js?v=6330"></script>
 </body>
 </html>
