@@ -92,6 +92,35 @@
       String(member.lastName || "")).trim();
   }
 
+  // Positive observations only: an unmarked flag means not recorded,
+  // rather than a confirmed negative.
+  function renderMemberFlags(person) {
+    const flags = element("div", undefined, "code-row member-flags");
+    flags.setAttribute("role", "group");
+    flags.setAttribute("aria-label", person.name + " BA use and injury");
+    [
+      ["BA used", "baUsed", "ba-flag"],
+      ["Injury reported", "injuryReported", "injury-flag"]
+    ].forEach(([label, key, className]) => {
+      const control = button(label, () => {
+        const previous = person[key];
+        const active = previous !== true;
+        person[key] = active;
+        if (save(person.name + ": " + label + (active ? " recorded." : " cleared."))) {
+          control.setAttribute("aria-pressed", String(active));
+        } else {
+          if (previous === undefined) delete person[key];
+          else person[key] = previous;
+        }
+      });
+      control.className = className;
+      control.setAttribute("aria-label", label + " for " + person.name);
+      control.setAttribute("aria-pressed", String(person[key] === true));
+      flags.append(control);
+    });
+    return flags;
+  }
+
   function renderCrew(truck, members, brigadeMap, paged) {
     const area = element("div", undefined, "crew-section");
     const crew = crewOf(truck);
@@ -129,7 +158,7 @@
         roleButton.setAttribute("aria-pressed", String(Boolean(person[key])));
         roles.append(roleButton);
       });
-      row.append(top, roles);
+      row.append(top, roles, renderMemberFlags(person));
       area.append(row);
     });
 
@@ -243,15 +272,19 @@
         const choice = button("", () => {
           if (peopleIn(group).some(person => person.memberId === member.id)) return;
           const prior = otherGroup(member.id);
+          let previousPerson = null;
           if (prior) {
             if (!confirm(memberName(member) + " is already listed under " + groupName(prior) +
                 ". Move them to " + groupName(group) + "?")) return;
+            previousPerson = peopleIn(prior).find(p => p.memberId === member.id);
             detachMember(prior, member.id);
           }
           const person = {
             memberId: member.id,
             name: memberName(member),
-            brigadeId: member.brigadeId
+            brigadeId: member.brigadeId,
+            baUsed: previousPerson?.baUsed === true,
+            injuryReported: previousPerson?.injuryReported === true
           };
           if (truck) Object.assign(person, {driver: false, crewLeader: false});
           if (group.kind === "direct") person.arrival = "";
@@ -318,6 +351,7 @@
         });
         row.append(label, arrival);
       }
+      row.append(renderMemberFlags(person));
       area.append(row);
     });
     addMemberPicker(area, group, members, brigadeMap, paged);
