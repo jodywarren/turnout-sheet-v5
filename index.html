@@ -1,0 +1,54 @@
+
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>Turnout Sheet</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+  <header>
+    <h1>Turnout Sheet</h1>
+    <button id="themeButton">Dark mode</button>
+    <button id="setupButton">Setup</button>
+  </header>
+
+  <nav>
+    <button data-page="event">Event</button>
+    <button data-page="responders">Responders</button>
+    <button data-page="send">Send</button>
+  </nav>
+
+  <main>
+
+    <section id="event">
+      <h2>Event</h2>
+      <button>Add pager screenshot</button>
+      <button>Enter manually</button>
+    </section>
+
+    <section id="responders" hidden>
+      <h2>Responders</h2>
+    </section>
+
+    <section id="send" hidden>
+      <h2>Send</h2>
+    </section>
+
+  </main>
+
+  <dialog id="setup">
+    <h2>Brigade Setup</h2>
+    <button id="closeSetup">Close</button>
+  </dialog>
+
+  <footer>Version 6.0.0</footer>
+
+  <script src="app.js"></script>
+
+</body>
+</html>
