@@ -1,0 +1,133 @@
+
+/* LIGHT MODE */
+
+:root {
+  --background: #f2f4f5;
+  --surface: #ffffff;
+  --text: #182832;
+  --border: #d6dce0;
+  --accent: #b52a27;
+}
+
+/* DARK MODE */
+
+body.dark {
+  --background: #111820;
+  --surface: #202b35;
+  --text: #f1f4f6;
+  --border: #40505c;
+}
+
+/* GENERAL LAYOUT */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* HEADER */
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #182832;
+  color: white;
+}
+
+header h1 {
+  flex: 1;
+  font-size: 20px;
+  margin: 0;
+}
+
+/* BUTTONS */
+
+button {
+  padding: 12px;
+  font: inherit;
+  font-weight: bold;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* NAVIGATION */
+
+nav {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--surface);
+}
+
+nav button {
+  flex: 1;
+  border-radius: 0;
+  border-bottom: 4px solid transparent;
+}
+
+nav button.active {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+/* PAGE CONTENT */
+
+main {
+  max-width: 700px;
+  margin: auto;
+  padding: 15px;
+}
+
+main section {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+#event button {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+#event button:first-of-type {
+  background: var(--accent);
+  color: white;
+}
+
+/* SETUP WINDOW */
+
+dialog {
+  width: 90%;
+  max-width: 500px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/* FOOTER */
+
+footer {
+  padding: 15px;
+  text-align: center;
+  font-size: 12px;
+  opacity: 0.7;
+}
