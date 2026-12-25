@@ -1,14 +1,10 @@
-
 <!DOCTYPE html>
 <html lang="en-AU">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1">
-
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Turnout Sheet</title>
   <link rel="stylesheet" href="styles.css">
-
   <style>
     #setup {
       width: min(720px, calc(100% - 32px));
@@ -16,36 +12,26 @@
       overflow-y: auto;
       box-sizing: border-box;
     }
-
     #setup details {
       border: 1px solid var(--border, #cccccc);
       border-radius: 8px;
       margin-bottom: 12px;
     }
-
     #setup summary {
       padding: 16px;
       font-size: 18px;
       font-weight: bold;
       cursor: pointer;
     }
-
-    #setup .admin-content {
-      padding: 12px 16px;
-    }
-
-    #setup label,
-    #eventForm label {
+    #setup .admin-content { padding: 12px 16px; }
+    #setup label, #eventForm label, #responders label {
       display: block;
       font-weight: bold;
       margin-bottom: 6px;
     }
-
-    #setup input,
-    #setup select,
-    #eventForm input,
-    #eventForm select,
-    #eventForm textarea {
+    #setup input, #setup select,
+    #eventForm input, #eventForm select, #eventForm textarea,
+    #responders input, #responders select {
       width: 100%;
       min-height: 44px;
       padding: 10px;
@@ -56,44 +42,56 @@
       border: 1px solid var(--border, #cccccc);
       border-radius: 6px;
     }
-
-    #setup details button {
-      margin-bottom: 6px;
-    }
-
-    #closeSetup {
-      width: 100%;
-      margin-top: 12px;
-    }
-
-    #eventForm {
-      margin-top: 20px;
-    }
-
-    #eventForm textarea {
-      min-height: 90px;
-      resize: vertical;
-    }
-
-    #nextResponders {
+    #setup details button { margin-bottom: 6px; }
+    #closeSetup { width: 100%; margin-top: 12px; }
+    #eventForm { margin-top: 20px; }
+    #eventForm textarea { min-height: 90px; resize: vertical; }
+    #nextResponders, #nextSend {
       background: #246b42;
       color: white;
     }
+    [hidden] { display: none !important; }
 
-    [hidden] {
-      display: none !important;
+    #responders .truck-card {
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 8px;
+      margin: 16px 0;
+      overflow: hidden;
     }
+    #responders .truck-title {
+      background: #243744;
+      color: white;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+      padding: 12px;
+    }
+    #responders .truck-title strong {
+      font-size: 1.1rem;
+      overflow-wrap: anywhere;
+    }
+    #responders .truck-fields { padding: 12px; }
+    #responders .code-row { display: flex; gap: 8px; }
+    #responders .code-row button { flex: 1; min-height: 44px; }
+    #responders .code-row button[aria-pressed="true"] {
+      background: #b42b27;
+      border-color: #b42b27;
+      color: white;
+    }
+    #responders .truck-title button { background: white; color: #243744; }
+    #responders .action-row { margin-top: 16px; }
+    #nextSend { width: 100%; min-height: 44px; }
+    #responderStatus { overflow-wrap: anywhere; }
   </style>
 </head>
 
 <body>
-
   <header>
     <h1>Turnout Sheet</h1>
     <button id="themeButton">Dark mode</button>
     <button id="setupButton">Setup</button>
   </header>
-
   <nav>
     <button data-page="event">Event</button>
     <button data-page="responders">Responders</button>
@@ -101,266 +99,174 @@
   </nav>
 
   <main>
-
     <section id="event">
-
       <h2>Event</h2>
-
-      <button id="addPagerScreenshot" type="button">
-        Add pager screenshot
-      </button>
-
-      <button id="manualEvent" type="button">
-        Enter manually
-      </button>
-
+      <button id="addPagerScreenshot" type="button">Add pager screenshot</button>
+      <button id="manualEvent" type="button">Enter manually</button>
       <p id="eventStatus" role="status"></p>
-
       <form id="eventForm" hidden>
-
         <p>
           <label for="eventNumber">Event number</label>
-          <input id="eventNumber" name="number"
-            type="text" placeholder="F2609...">
+          <input id="eventNumber" name="number" type="text" placeholder="F2609...">
         </p>
-
         <p>
           <label for="eventDate">Date</label>
           <input id="eventDate" name="date" type="date">
         </p>
-
         <p>
-          <label for="eventTime">Time paged</label>
-          <input id="eventTime" name="time" type="time">
+          <label for="eventTime">Time paged (24-hour)</label>
+          <input id="eventTime" name="time" type="text" inputmode="numeric"
+            maxlength="5" placeholder="HH:MM">
         </p>
-
         <p>
           <label for="eventAddress">Incident address</label>
-          <input id="eventAddress" name="address"
-            type="text" placeholder="Street and suburb">
+          <input id="eventAddress" name="address" type="text" placeholder="Street and suburb">
         </p>
-
         <p>
           <label for="eventCallType">Call type</label>
-          <input id="eventCallType" name="callType"
-            type="text" placeholder="e.g. Car accident">
+          <input id="eventCallType" name="callType" type="text" placeholder="e.g. Car accident">
         </p>
-
         <p>
           <label for="eventRole">Our brigade's response</label>
-          <select id="eventRole" name="role">
-            <option value="">Unknown</option>
+          <select id="eventRole" name="role" required>
+            <option value="" disabled selected>Select response</option>
             <option value="Primary">Primary</option>
             <option value="Support">Support</option>
           </select>
         </p>
-
         <p>
           <label for="eventNotes">Additional information</label>
-          <textarea id="eventNotes" name="notes"
-            placeholder="Pager message or notes"></textarea>
+          <textarea id="eventNotes" name="notes" placeholder="Pager message or notes"></textarea>
         </p>
-
-        <button id="nextResponders" type="submit">
-          Next: Responders
-        </button>
-
-        <button id="clearEvent" type="button">
-          Clear draft
-        </button>
-
+        <button id="nextResponders" type="submit">Next: Responders</button>
+        <button id="clearEvent" type="button">Clear draft</button>
       </form>
-
     </section>
 
     <section id="responders" hidden>
       <h2>Responders</h2>
+      <p id="responderStatus" role="status"></p>
+      <div id="responderContent"></div>
     </section>
 
     <section id="send" hidden>
       <h2>Send</h2>
     </section>
-
   </main>
 
   <dialog id="setup">
-
     <h2>Administration</h2>
     <p>Test mode only</p>
 
     <details>
-
       <summary>Brigades</summary>
-
       <div class="admin-content">
-
         <form id="setupForm">
-
           <p>
             <label for="brigadeName">Brigade name</label>
-            <input id="brigadeName" type="text"
-              placeholder="Brigade name" required>
+            <input id="brigadeName" type="text" placeholder="Brigade name" required>
           </p>
-
           <p>
             <label for="brigadeCode">Pager abbreviation</label>
-            <input id="brigadeCode" type="text"
-              placeholder="e.g. CONN" required>
+            <input id="brigadeCode" type="text" placeholder="e.g. CONN" required>
           </p>
-
           <p>
             <label for="reportRecipient">Report recipient</label>
-            <input id="reportRecipient" type="text"
-              placeholder="Select after adding members" disabled>
+            <input id="reportRecipient" type="text" placeholder="Select after adding members" disabled>
           </p>
-
           <button type="submit">Save brigade</button>
-
         </form>
-
         <p id="setupStatus" role="status"></p>
-
       </div>
-
     </details>
 
     <details>
-
       <summary>Members</summary>
-
       <div class="admin-content">
-
         <form id="memberForm">
-
           <p>
             <label for="memberFirstName">First name</label>
             <input id="memberFirstName" type="text" required>
           </p>
-
           <p>
             <label for="memberLastName">Surname</label>
             <input id="memberLastName" type="text" required>
           </p>
-
           <p>
             <label for="memberBrigade">Brigade</label>
-            <select id="memberBrigade" required>
-              <option value="">Select brigade</option>
-            </select>
+            <select id="memberBrigade" required><option value="">Select brigade</option></select>
           </p>
-
           <p>
             <label for="memberPhone">Mobile number</label>
-            <input id="memberPhone" type="tel"
-              placeholder="04XX XXX XXX">
+            <input id="memberPhone" type="tel" placeholder="04XX XXX XXX">
           </p>
-
           <button type="submit" disabled>Save member</button>
-
         </form>
-
         <p id="memberStatus" role="status"></p>
-
         <h3>Registered members</h3>
         <div id="memberList"></div>
-
       </div>
-
     </details>
 
     <details>
-
       <summary>Stations</summary>
-
       <div class="admin-content">
-
         <form id="stationForm">
-
           <p>
             <label for="stationName">Station name</label>
             <input id="stationName" type="text" required>
           </p>
-
           <p>
             <label for="stationBrigade">Brigade</label>
-            <select id="stationBrigade" required>
-              <option value="">Select brigade</option>
-            </select>
+            <select id="stationBrigade" required><option value="">Select brigade</option></select>
           </p>
-
           <p>
             <label for="stationAddress">Station address</label>
-            <input id="stationAddress" type="text"
-              placeholder="Street address, suburb, state"
-              required>
+            <input id="stationAddress" type="text" placeholder="Street address, suburb, state" required>
           </p>
-
           <p>
-            <label for="stationPager">
-              Pager abbreviation (optional)
-            </label>
+            <label for="stationPager">Pager abbreviation (optional)</label>
             <input id="stationPager" type="text">
           </p>
-
           <button type="submit" disabled>Save station</button>
-
         </form>
-
         <p id="stationStatus" role="status"></p>
-
         <h3>Registered stations</h3>
         <div id="stationList"></div>
-
       </div>
-
     </details>
 
     <details>
-
       <summary>Appliances</summary>
-
       <div class="admin-content">
-
         <form id="applianceForm">
-
           <p>
             <label for="applianceName">Appliance name</label>
-            <input id="applianceName" type="text"
-              placeholder="e.g. CONN T1" required>
+            <input id="applianceName" type="text" placeholder="e.g. CONN T1" required>
           </p>
-
           <p>
             <label for="applianceStation">Home station</label>
-            <select id="applianceStation" required>
-              <option value="">Select station</option>
-            </select>
+            <select id="applianceStation" required><option value="">Select station</option></select>
           </p>
-
           <button type="submit" disabled>Save appliance</button>
-
         </form>
-
         <p id="applianceStatus" role="status"></p>
-
         <h3>Registered appliances</h3>
         <div id="applianceList"></div>
-
       </div>
-
     </details>
 
     <button id="closeSetup">Close</button>
-
   </dialog>
 
-  <footer>Version 6.2.0</footer>
+  <footer>Version 6.3.0</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
-  <script src="event.js"></script>
-
+  <script src="event.js?v=6300"></script>
+  <script src="responders.js?v=6300"></script>
 </body>
 </html>
