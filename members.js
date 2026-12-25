@@ -24,10 +24,19 @@
   let brigades = [];
   let editingId = null;
 
+  function nominatedBrigade(memberId) {
+    return readList("turnoutDemoBrigades").find(
+      b => b.recipientId === memberId
+    );
+  }
+
   function saveMembers(updated) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(updated));
       members = updated;
+
+      window.dispatchEvent(new Event("membersUpdated"));
+
       return true;
     } catch {
       status.textContent = "Unable to save to this device.";
@@ -44,7 +53,11 @@
       new Option("Select brigade", "")
     );
 
-    brigades.forEach(b => {
+    const sorted = [...brigades].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    sorted.forEach(b => {
       brigadeSelect.add(new Option(b.name, b.id || b.code));
     });
 
@@ -83,16 +96,27 @@
         b => (b.id || b.code) === member.brigadeId
       );
 
-      const row = document.createElement("p");
+      const nomination = nominatedBrigade(member.id);
+
+      const row = document.createElement("div");
 
       const title = document.createElement("strong");
       title.textContent =
         `${member.firstName} ${member.lastName}`;
 
-      const details = document.createElement("div");
+      const details = document.createElement("p");
       details.textContent =
         `${brigade?.name || "Brigade not found"} | ` +
         `${member.phone || "No mobile number"}`;
+
+      row.append(title, details);
+
+      if (nomination) {
+        const badge = document.createElement("p");
+        badge.textContent = "Nominated report recipient";
+        badge.style.color = "seagreen";
+        row.appendChild(badge);
+      }
 
       const edit = document.createElement("button");
       edit.type = "button";
@@ -105,6 +129,7 @@
         brigadeSelect.value = member.brigadeId;
         phone.value = member.phone;
         saveButton.textContent = "Update member";
+        status.textContent = "Editing " + member.firstName;
         firstName.focus();
       };
 
@@ -113,16 +138,35 @@
       remove.textContent = "Remove";
 
       remove.onclick = () => {
+        const nomination = nominatedBrigade(member.id);
+
+        if (nomination) {
+          status.textContent =
+            "Nominate a replacement recipient for " +
+            nomination.name + " first.";
+          return;
+        }
+
         if (!confirm("Remove this member?")) return;
 
-        if (saveMembers(members.filter(m => m.id !== member.id))) {
+        const updated = members.filter(
+          m => m.id !== member.id
+        );
+
+        if (saveMembers(updated)) {
           resetForm();
           renderMembers();
           status.textContent = "Member removed.";
         }
       };
 
-      row.append(title, details, edit, " ", remove);
+      row.append(
+        edit,
+        " ",
+        remove,
+        document.createElement("hr")
+      );
+
       list.appendChild(row);
     });
   }
@@ -146,7 +190,27 @@
       return;
     }
 
-    const updated = members.filter(m => m.id !== member.id);
+    const nomination = nominatedBrigade(member.id);
+
+    if (nomination) {
+      if (member.brigadeId !==
+          (nomination.id || nomination.code)) {
+        status.textContent =
+          "Nominate a replacement before transferring this member.";
+        return;
+      }
+
+      if (!member.phone) {
+        status.textContent =
+          "The report recipient must have a mobile number.";
+        return;
+      }
+    }
+
+    const updated = members.filter(
+      m => m.id !== member.id
+    );
+
     updated.push(member);
 
     if (saveMembers(updated)) {
@@ -156,8 +220,10 @@
     }
   });
 
-  window.addEventListener("brigadesUpdated", updateBrigades);
+  window.addEventListener(
+    "brigadesUpdated",
+    updateBrigades
+  );
 
   updateBrigades();
 })();
-
