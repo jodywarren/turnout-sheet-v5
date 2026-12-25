@@ -42,32 +42,41 @@
   </main>
 
 
+
 <dialog id="setup">
-  <h2>Brigade Setup</h2>
+  <h2>Administration</h2>
+
+  <p>Test mode only</p>
+
+  <h3>Brigade registration</h3>
 
   <form id="setupForm">
-
     <p>
       <label for="brigadeName">Brigade name</label>
       <input id="brigadeName" type="text"
-             placeholder="Connewarre" required>
+        placeholder="Brigade name" required>
     </p>
 
     <p>
       <label for="brigadeCode">Pager code</label>
       <input id="brigadeCode" type="text"
-             placeholder="CONN" maxlength="4"
-             pattern="[A-Za-z]{4}" required>
+        placeholder="Pager code" required>
     </p>
 
-    <button type="submit">Save</button>
+    <p>
+      <label for="reportRecipient">Report recipient</label>
+      <input id="reportRecipient" type="text"
+        placeholder="Select after adding members" disabled>
+    </p>
 
+    <button type="submit">Save brigade</button>
   </form>
 
   <p id="setupStatus" role="status"></p>
 
   <button id="closeSetup">Close</button>
 </dialog>
+
 
 
   <footer>Version 6.0.1</footer>
