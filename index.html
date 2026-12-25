@@ -3,10 +3,68 @@
 <html lang="en-AU">
 <head>
   <meta charset="UTF-8">
+
   <meta name="viewport"
         content="width=device-width, initial-scale=1">
+
   <title>Turnout Sheet</title>
+
   <link rel="stylesheet" href="styles.css">
+
+  <style>
+    #setup {
+      width: min(720px, calc(100% - 32px));
+      max-height: 85vh;
+      overflow-y: auto;
+      box-sizing: border-box;
+    }
+
+    #setup details {
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+
+    #setup summary {
+      padding: 16px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #setup .admin-content {
+      padding: 12px 16px;
+    }
+
+    #setup label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+
+    #setup input,
+    #setup select {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px;
+      box-sizing: border-box;
+      font: inherit;
+      color: inherit;
+      background: var(--surface, #ffffff);
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 6px;
+    }
+
+    #setup details button {
+      margin-bottom: 6px;
+    }
+
+    #closeSetup {
+      width: 100%;
+      margin-top: 12px;
+    }
+  </style>
+
 </head>
 
 <body>
@@ -46,144 +104,180 @@
     <h2>Administration</h2>
     <p>Test mode only</p>
 
-    <h3>Brigade registration</h3>
+    <!-- BRIGADES -->
 
-    <form id="setupForm">
-      <p>
-        <label for="brigadeName">Brigade name</label>
-        <input id="brigadeName" type="text"
-          placeholder="Brigade name" required>
-      </p>
+    <details>
 
-      <p>
-        <label for="brigadeCode">Pager abbreviation</label>
-        <input id="brigadeCode" type="text"
-          placeholder="e.g. CONN" required>
-      </p>
+      <summary>Brigades</summary>
 
-      <p>
-        <label for="reportRecipient">Report recipient</label>
-        <input id="reportRecipient" type="text"
-          placeholder="Select after adding members" disabled>
-      </p>
+      <div class="admin-content">
 
-      <button type="submit">Save brigade</button>
-    </form>
+        <form id="setupForm">
 
-    <p id="setupStatus" role="status"></p>
+          <p>
+            <label for="brigadeName">Brigade name</label>
+            <input id="brigadeName" type="text"
+              placeholder="Brigade name" required>
+          </p>
 
-    <hr>
+          <p>
+            <label for="brigadeCode">Pager abbreviation</label>
+            <input id="brigadeCode" type="text"
+              placeholder="e.g. CONN" required>
+          </p>
 
-    <h3>Member registration</h3>
+          <p>
+            <label for="reportRecipient">Report recipient</label>
+            <input id="reportRecipient" type="text"
+              placeholder="Select after adding members" disabled>
+          </p>
 
-    <form id="memberForm">
+          <button type="submit">Save brigade</button>
 
-      <p>
-        <label for="memberFirstName">First name</label>
-        <input id="memberFirstName" type="text" required>
-      </p>
+        </form>
 
-      <p>
-        <label for="memberLastName">Surname</label>
-        <input id="memberLastName" type="text" required>
-      </p>
+        <p id="setupStatus" role="status"></p>
 
-      <p>
-        <label for="memberBrigade">Brigade</label>
-        <select id="memberBrigade" required>
-          <option value="">Select brigade</option>
-        </select>
-      </p>
+      </div>
 
-      <p>
-        <label for="memberPhone">Mobile number</label>
-        <input id="memberPhone" type="tel"
-          placeholder="04XX XXX XXX">
-      </p>
+    </details>
 
-      <button type="submit" disabled>Save member</button>
+    <!-- MEMBERS -->
 
-    </form>
+    <details>
 
-    <p id="memberStatus" role="status"></p>
+      <summary>Members</summary>
 
-    <h3>Registered members</h3>
-    <div id="memberList"></div>
+      <div class="admin-content">
 
-    <hr>
+        <form id="memberForm">
 
-    <h3>Station registration</h3>
+          <p>
+            <label for="memberFirstName">First name</label>
+            <input id="memberFirstName" type="text" required>
+          </p>
 
-    <form id="stationForm">
+          <p>
+            <label for="memberLastName">Surname</label>
+            <input id="memberLastName" type="text" required>
+          </p>
 
-      <p>
-        <label for="stationName">Station name</label>
-        <input id="stationName" type="text" required>
-      </p>
+          <p>
+            <label for="memberBrigade">Brigade</label>
+            <select id="memberBrigade" required>
+              <option value="">Select brigade</option>
+            </select>
+          </p>
 
-      <p>
-        <label for="stationBrigade">Brigade</label>
-        <select id="stationBrigade" required>
-          <option value="">Select brigade</option>
-        </select>
-      </p>
+          <p>
+            <label for="memberPhone">Mobile number</label>
+            <input id="memberPhone" type="tel"
+              placeholder="04XX XXX XXX">
+          </p>
 
-      <p>
-        <label for="stationAddress">Station address</label>
-        <input id="stationAddress" type="text"
-          placeholder="Street address, suburb, state"
-          required>
-      </p>
+          <button type="submit" disabled>Save member</button>
 
-      <p>
-        <label for="stationPager">Pager abbreviation (optional)</label>
-        <input id="stationPager" type="text">
-      </p>
+        </form>
 
-      <button type="submit" disabled>Save station</button>
+        <p id="memberStatus" role="status"></p>
 
-    </form>
+        <h3>Registered members</h3>
+        <div id="memberList"></div>
 
-    <p id="stationStatus" role="status"></p>
+      </div>
 
-    <h3>Registered stations</h3>
-    <div id="stationList"></div>
+    </details>
 
-    <hr>
+    <!-- STATIONS -->
 
-    <h3>Appliance registration</h3>
+    <details>
 
-    <form id="applianceForm">
+      <summary>Stations</summary>
 
-      <p>
-        <label for="applianceName">Appliance name</label>
-        <input id="applianceName" type="text"
-          placeholder="e.g. CONN T1" required>
-      </p>
+      <div class="admin-content">
 
-      <p>
-        <label for="applianceStation">Home station</label>
-        <select id="applianceStation" required>
-          <option value="">Select station</option>
-        </select>
-      </p>
+        <form id="stationForm">
 
-      <button type="submit" disabled>Save appliance</button>
+          <p>
+            <label for="stationName">Station name</label>
+            <input id="stationName" type="text" required>
+          </p>
 
-    </form>
+          <p>
+            <label for="stationBrigade">Brigade</label>
+            <select id="stationBrigade" required>
+              <option value="">Select brigade</option>
+            </select>
+          </p>
 
-    <p id="applianceStatus" role="status"></p>
+          <p>
+            <label for="stationAddress">Station address</label>
+            <input id="stationAddress" type="text"
+              placeholder="Street address, suburb, state"
+              required>
+          </p>
 
-    <h3>Registered appliances</h3>
-    <div id="applianceList"></div>
+          <p>
+            <label for="stationPager">
+              Pager abbreviation (optional)
+            </label>
+            <input id="stationPager" type="text">
+          </p>
 
-    <hr>
+          <button type="submit" disabled>Save station</button>
+
+        </form>
+
+        <p id="stationStatus" role="status"></p>
+
+        <h3>Registered stations</h3>
+        <div id="stationList"></div>
+
+      </div>
+
+    </details>
+
+    <!-- APPLIANCES -->
+
+    <details>
+
+      <summary>Appliances</summary>
+
+      <div class="admin-content">
+
+        <form id="applianceForm">
+
+          <p>
+            <label for="applianceName">Appliance name</label>
+            <input id="applianceName" type="text"
+              placeholder="e.g. CONN T1" required>
+          </p>
+
+          <p>
+            <label for="applianceStation">Home station</label>
+            <select id="applianceStation" required>
+              <option value="">Select station</option>
+            </select>
+          </p>
+
+          <button type="submit" disabled>Save appliance</button>
+
+        </form>
+
+        <p id="applianceStatus" role="status"></p>
+
+        <h3>Registered appliances</h3>
+        <div id="applianceList"></div>
+
+      </div>
+
+    </details>
 
     <button id="closeSetup">Close</button>
 
   </dialog>
 
-  <footer>Version 6.1.1</footer>
+  <footer>Version 6.1.2</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
