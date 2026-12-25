@@ -151,16 +151,45 @@
 
     <hr>
 
+    <h3>Appliance registration</h3>
+
+    <form id="applianceForm">
+
+      <p>
+        <label for="applianceName">Appliance name</label>
+        <input id="applianceName" type="text"
+          placeholder="e.g. CONN T1" required>
+      </p>
+
+      <p>
+        <label for="applianceStation">Home station</label>
+        <select id="applianceStation" required>
+          <option value="">Select station</option>
+        </select>
+      </p>
+
+      <button type="submit" disabled>Save appliance</button>
+
+    </form>
+
+    <p id="applianceStatus" role="status"></p>
+
+    <h3>Registered appliances</h3>
+    <div id="applianceList"></div>
+
+    <hr>
+
     <button id="closeSetup">Close</button>
 
   </dialog>
 
-  <footer>Version 6.1.0</footer>
+  <footer>Version 6.1.1</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
+  <script src="appliances.js"></script>
 
 </body>
 </html>
