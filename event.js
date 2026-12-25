@@ -9,6 +9,40 @@
   const screenshot = document.getElementById("addPagerScreenshot");
   const clear = document.getElementById("clearEvent");
 
+  const time = document.getElementById("eventTime");
+  const role = document.getElementById("eventRole");
+
+  // Always use a 24-hour clock.
+
+  time.type = "text";
+  time.inputMode = "numeric";
+  time.placeholder = "HH:MM";
+  time.maxLength = 5;
+  time.pattern = "([01][0-9]|2[0-3]):[0-5][0-9]";
+  time.title = "Enter a 24-hour time, for example 19:36";
+
+  time.addEventListener("input", () => {
+    const digits = time.value.replace(/\D/g, "").slice(0, 4);
+
+    time.value = digits.length > 2
+      ? digits.slice(0, 2) + ":" + digits.slice(2)
+      : digits;
+  });
+
+  // Primary or Support must be selected.
+
+  const placeholder = new Option("Select response", "");
+  placeholder.disabled = true;
+  placeholder.selected = true;
+
+  role.replaceChildren(
+    placeholder,
+    new Option("Primary", "Primary"),
+    new Option("Support", "Support")
+  );
+
+  role.required = true;
+
   function readEvent() {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
@@ -63,6 +97,10 @@
       }
     });
 
+    if (!["Primary", "Support"].includes(role.value)) {
+      role.value = "";
+    }
+
     if (Object.values(saved).some(value => value)) {
       form.hidden = false;
       status.textContent = "Previous draft restored.";
@@ -81,7 +119,6 @@
   });
 
   form.addEventListener("input", saveEvent);
-
   form.addEventListener("change", saveEvent);
 
   form.addEventListener("submit", event => {
@@ -92,6 +129,17 @@
     if (!details.number && !details.address) {
       status.textContent =
         "Enter an event number or location first.";
+      return;
+    }
+
+    if (!["Primary", "Support"].includes(details.role)) {
+      status.textContent = "Select Primary or Support.";
+      return;
+    }
+
+    if (details.time &&
+        !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(details.time)) {
+      status.textContent = "Enter a valid 24-hour time.";
       return;
     }
 
@@ -107,7 +155,9 @@
 
     try {
       localStorage.removeItem(storageKey);
+
       form.reset();
+      role.value = "";
       form.hidden = true;
 
       status.textContent = "Draft cleared.";
