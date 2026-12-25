@@ -25,6 +25,7 @@
     try {
       localStorage.setItem(storageKey, JSON.stringify(updated));
       brigades = updated;
+      window.dispatchEvent(new Event("brigadesUpdated"));
       return true;
     } catch {
       status.textContent = "Unable to save to this device.";
