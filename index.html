@@ -80,6 +80,51 @@
       color: white;
     }
     #responders .truck-title button { background: white; color: #243744; }
+    #responders .crew-section {
+      border-top: 1px solid var(--border, #cccccc);
+      padding-top: 12px;
+      margin-top: 18px;
+    }
+    #responders .crew-section h3 {
+      margin: 0 0 12px;
+    }
+    #responders .crew-row {
+      border-bottom: 1px solid var(--border, #cccccc);
+      padding: 10px 0;
+      margin-bottom: 10px;
+    }
+    #responders .crew-name {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    #responders .crew-name strong { overflow-wrap: anywhere; }
+    #responders .crew-name button {
+      font-size: 0.9rem;
+      min-height: 38px;
+    }
+    #responders .crew-results {
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 6px;
+      max-height: 250px;
+      overflow-y: auto;
+      margin: 6px 0;
+    }
+    #responders .crew-results button {
+      width: 100%;
+      text-align: left;
+      padding: 10px;
+      border-radius: 0;
+      min-height: 48px;
+    }
+    #responders .crew-results small {
+      display: block;
+      font-weight: normal;
+      margin-top: 3px;
+    }
+    #responders .crew-results p { padding: 0 10px; }
     #responders .action-row { margin-top: 16px; }
     #nextSend { width: 100%; min-height: 44px; }
     #responderStatus { overflow-wrap: anywhere; }
@@ -259,7 +304,7 @@
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.3.0</footer>
+  <footer>Version 6.3.1</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
@@ -267,6 +312,6 @@
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
   <script src="event.js?v=6300"></script>
-  <script src="responders.js?v=6300"></script>
+  <script src="responders.js?v=6310"></script>
 </body>
 </html>
