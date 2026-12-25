@@ -25,7 +25,9 @@
     try {
       localStorage.setItem(storageKey, JSON.stringify(updated));
       brigades = updated;
+
       window.dispatchEvent(new Event("brigadesUpdated"));
+
       return true;
     } catch {
       status.textContent = "Unable to save to this device.";
@@ -51,7 +53,11 @@
       return;
     }
 
-    brigades.forEach(brigade => {
+    const sorted = [...brigades].sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    sorted.forEach(brigade => {
       const row = document.createElement("p");
 
       const title = document.createElement("strong");
@@ -75,6 +81,28 @@
       remove.textContent = "Remove";
 
       remove.onclick = () => {
+        try {
+          const linkedMembers = JSON.parse(
+            localStorage.getItem("turnoutDemoMembers") || "[]"
+          );
+
+          if (!Array.isArray(linkedMembers)) {
+            throw new Error("Invalid member list");
+          }
+
+          if (linkedMembers.some(
+            m => m.brigadeId === (brigade.id || brigade.code)
+          )) {
+            status.textContent =
+              "Remove or transfer the brigade's members first.";
+            return;
+          }
+        } catch {
+          status.textContent =
+            "Unable to check registered members.";
+          return;
+        }
+
         if (!confirm("Remove " + brigade.name + "?")) return;
 
         const updated = brigades.filter(
@@ -96,13 +124,16 @@
   form.addEventListener("submit", event => {
     event.preventDefault();
 
-const existing = brigades.find(b => b.code === editingCode);
+    const existing = brigades.find(
+      b => b.code === editingCode
+    );
 
-const brigade = {
-  id: existing?.id || editingCode || crypto.randomUUID(),
-  name: name.value.trim(),
-  code: code.value.trim().toUpperCase()
-};
+    const brigade = {
+      ...existing,
+      id: existing?.id || editingCode || crypto.randomUUID(),
+      name: name.value.trim(),
+      code: code.value.trim().toUpperCase()
+    };
 
     if (!brigade.name || !brigade.code) {
       status.textContent = "Please complete both fields.";
