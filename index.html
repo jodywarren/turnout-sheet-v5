@@ -125,6 +125,17 @@
       margin-top: 3px;
     }
     #responders .crew-results p { padding: 0 10px; }
+    #responders .attendance-panel {
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 16px 0;
+    }
+    #responders .attendance-panel h3 { margin: 0 0 12px; }
+    #responders .oic-panel {
+      border-left: 5px solid #246b42;
+    }
+    #responders .oic-panel label { font-size: 1.1rem; }
     #responders .action-row { margin-top: 16px; }
     #nextSend { width: 100%; min-height: 44px; }
     #responderStatus { overflow-wrap: anywhere; }
@@ -304,7 +315,7 @@
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.3.1</footer>
+  <footer>Version 6.3.2</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
@@ -312,6 +323,6 @@
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
   <script src="event.js?v=6300"></script>
-  <script src="responders.js?v=6310"></script>
+  <script src="responders.js?v=6320"></script>
 </body>
 </html>
