@@ -36,6 +36,7 @@
   }
   function save(message = "Draft saved on this device.") {
     try {
+      reconcileOic();
       localStorage.setItem(responseKey, JSON.stringify(state));
       status.textContent = message;
       return true;
@@ -72,6 +73,7 @@
       notice = hadDistance ? "Address changed. Re-enter the one-way distances." : "";
       save(notice);
     }
+    ensureAttendance();
     render(notice);
   }
 
@@ -131,9 +133,75 @@
       area.append(row);
     });
 
-    const searchLabel = element("label", "Add crew member");
+    addMemberPicker(area, { kind: "truck", truck }, members, brigadeMap, paged);
+    return area;
+  }
+
+  // Additional attendance belongs to the same incident as appliance crews.
+  function ensureAttendance() {
+    if (!state) return;
+    if (!state.otherResponders || typeof state.otherResponders !== "object") {
+      state.otherResponders = {};
+    }
+    for (const key of ["direct", "station"]) {
+      if (!Array.isArray(state.otherResponders[key])) state.otherResponders[key] = [];
+    }
+    if (typeof state.oicMemberId !== "string") state.oicMemberId = "";
+  }
+
+  function attendanceGroups() {
+    ensureAttendance();
+    return [
+      ...state.trucks.map(truck => ({ kind: "truck", truck })),
+      { kind: "direct" },
+      { kind: "station" }
+    ];
+  }
+
+  function groupId(group) {
+    return group.kind === "truck" ? "truck:" + group.truck.id : group.kind;
+  }
+
+  function groupName(group) {
+    if (group.kind === "truck") return group.truck.name;
+    return group.kind === "direct" ? "Own vehicle" : "Station";
+  }
+
+  function peopleIn(group) {
+    ensureAttendance();
+    return group.kind === "truck" ? crewOf(group.truck) : state.otherResponders[group.kind];
+  }
+
+  function detachMember(group, memberId) {
+    const remaining = peopleIn(group).filter(p => p.memberId !== memberId);
+    if (group.kind === "truck") group.truck.crew = remaining;
+    else state.otherResponders[group.kind] = remaining;
+  }
+
+  function allResponders() {
+    const unique = new Map();
+    attendanceGroups().forEach(group => {
+      peopleIn(group).forEach(person => {
+        if (person.memberId && !unique.has(person.memberId)) {
+          unique.set(person.memberId, { person, group });
+        }
+      });
+    });
+    return [...unique.values()];
+  }
+
+  function reconcileOic() {
+    if (!state) return;
+    ensureAttendance();
+    if (state.oicMemberId && !allResponders().some(({person}) =>
+      person.memberId === state.oicMemberId)) state.oicMemberId = "";
+  }
+
+  function addMemberPicker(area, group, members, brigadeMap, paged) {
+    const truck = group.truck;
+    const searchLabel = element("label", truck ? "Add crew member" : "Add member");
     const search = element("input");
-    search.id = "crew-search-" + truck.id;
+    search.id = truck ? "crew-search-" + truck.id : "attendance-search-" + group.kind;
     searchLabel.htmlFor = search.id;
     search.type = "search";
     search.autocomplete = "off";
@@ -143,19 +211,19 @@
     area.append(searchLabel, search, results);
 
     function suggested(member) {
-      return member.brigadeId === truck.brigadeId ||
+      return member.brigadeId === truck?.brigadeId ||
         member.brigadeId === state.brigadeId ||
         paged.has(member.brigadeId);
     }
 
-    function otherTruck(memberId) {
-      return state.trucks.find(t => t.id !== truck.id &&
-        crewOf(t).some(person => person.memberId === memberId));
+    function otherGroup(memberId) {
+      return attendanceGroups().find(g => groupId(g) !== groupId(group) &&
+        peopleIn(g).some(person => person.memberId === memberId));
     }
 
     function showMatches() {
       const query = normaliseName(search.value).split(/\s+/).filter(Boolean);
-      const currentIds = new Set(crewOf(truck).map(p => p.memberId));
+      const currentIds = new Set(peopleIn(group).map(p => p.memberId));
       results.replaceChildren();
       const matched = members.filter(member => {
         if (!member.id || !memberName(member) || currentIds.has(member.id)) return false;
@@ -171,24 +239,23 @@
           : "No members registered in Setup."));
       }
       matched.slice(0, 12).forEach(member => {
-        const owner = otherTruck(member.id);
+        const owner = otherGroup(member.id);
         const choice = button("", () => {
-          if (crewOf(truck).some(person => person.memberId === member.id)) return;
-          const priorTruck = otherTruck(member.id);
-          if (priorTruck) {
-            if (!confirm(memberName(member) + " is on " + priorTruck.name +
-                ". Move them to " + truck.name + "?")) return;
-            priorTruck.crew = crewOf(priorTruck).filter(
-              person => person.memberId !== member.id
-            );
+          if (peopleIn(group).some(person => person.memberId === member.id)) return;
+          const prior = otherGroup(member.id);
+          if (prior) {
+            if (!confirm(memberName(member) + " is already listed under " + groupName(prior) +
+                ". Move them to " + groupName(group) + "?")) return;
+            detachMember(prior, member.id);
           }
-          crewOf(truck).push({
+          const person = {
             memberId: member.id,
             name: memberName(member),
-            brigadeId: member.brigadeId,
-            driver: false,
-            crewLeader: false
-          });
+            brigadeId: member.brigadeId
+          };
+          if (truck) Object.assign(person, {driver: false, crewLeader: false});
+          if (group.kind === "direct") person.arrival = "";
+          peopleIn(group).push(person);
           const ok = save();
           render(ok ? memberName(member) + " added." : "Unable to save responders on this device.");
           document.getElementById(search.id)?.focus();
@@ -197,7 +264,7 @@
         const detail = brigadeMap.get(member.brigadeId)?.name || "Brigade not found";
         choice.append(
           element("strong", memberName(member)),
-          element("small", detail + (owner ? " • On " + owner.name : ""))
+          element("small", detail + (owner ? " • " + groupName(owner) : ""))
         );
         results.append(choice);
       });
@@ -213,7 +280,75 @@
     area.addEventListener("focusout", event => {
       if (event.relatedTarget && !area.contains(event.relatedTarget)) results.hidden = true;
     });
+  }
+
+  function renderAdditional(kind, members, brigadeMap, paged) {
+    const group = {kind};
+    const people = peopleIn(group);
+    const area = element("div", undefined, "attendance-panel");
+    area.append(element("h3", groupName(group) + " (" + people.length + ")"));
+    people.forEach(person => {
+      const row = element("div", undefined, "crew-row");
+      const top = element("div", undefined, "crew-name");
+      const remove = button("Remove", () => {
+        if (!confirm("Remove " + person.name + " from " + groupName(group) + "?")) return;
+        detachMember(group, person.memberId);
+        const ok = save();
+        render(ok ? person.name + " removed." : "Unable to save responders on this device.");
+      });
+      remove.setAttribute("aria-label", "Remove " + person.name);
+      top.append(element("strong", person.name), remove);
+      row.append(top);
+      if (kind === "direct") {
+        const arrival = element("select");
+        arrival.id = "arrival-" + person.memberId;
+        const label = element("label", "Arrived on scene");
+        label.htmlFor = arrival.id;
+        [
+          ["", "Unknown"],
+          ["Before 1st appliance", "Before 1st appliance"],
+          ["Before control / stop called", "Before control / stop called"],
+          ["After control / stop called", "After control / stop called"],
+          ["Did not arrive", "Did not arrive"]
+        ].forEach(([value, text]) => arrival.add(new Option(text, value)));
+        arrival.value = person.arrival || "";
+        arrival.addEventListener("change", () => {
+          person.arrival = arrival.value;
+          save();
+        });
+        row.append(label, arrival);
+      }
+      area.append(row);
+    });
+    addMemberPicker(area, group, members, brigadeMap, paged);
     return area;
+  }
+
+  function renderOic() {
+    reconcileOic();
+    const panel = element("div", undefined, "attendance-panel oic-panel");
+    const label = element("label", "Officer in charge (OIC)");
+    label.htmlFor = "officerInCharge";
+    const select = element("select");
+    select.id = "officerInCharge";
+    select.add(new Option("Select officer in charge", ""));
+    const responders = allResponders().sort((a,b) =>
+      Number(b.person.brigadeId === state.brigadeId) -
+      Number(a.person.brigadeId === state.brigadeId) ||
+      a.person.name.localeCompare(b.person.name)
+    );
+    responders.forEach(({person, group}) => {
+      select.add(new Option(person.name + " (" + groupName(group) + ")", person.memberId));
+    });
+    select.value = state.oicMemberId;
+    select.disabled = !responders.length;
+    select.addEventListener("change", () => {
+      state.oicMemberId = select.value;
+      save();
+    });
+    panel.append(label, select);
+    if (!responders.length) panel.append(element("p", "Add responding members first."));
+    return panel;
   }
 
   function render(message = "") {
@@ -375,6 +510,12 @@
       card.append(header, fields);
       content.append(card);
     });
+
+    content.append(
+      renderAdditional("direct", members, brigadeMap, paged),
+      renderAdditional("station", members, brigadeMap, paged),
+      renderOic()
+    );
 
     const actions = element("div", undefined, "action-row");
     const next = button("Next: Send", () => {
