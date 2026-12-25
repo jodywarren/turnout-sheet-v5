@@ -75,6 +75,147 @@
     render(notice);
   }
 
+  function normaliseName(value) {
+    return String(value || "").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  }
+
+  function crewOf(truck) {
+    if (!Array.isArray(truck.crew)) truck.crew = [];
+    return truck.crew;
+  }
+
+  function memberName(member) {
+    return (String(member.firstName || "") + " " +
+      String(member.lastName || "")).trim();
+  }
+
+  function renderCrew(truck, members, brigadeMap, paged) {
+    const area = element("div", undefined, "crew-section");
+    const crew = crewOf(truck);
+    area.append(element("h3", "Crew"));
+
+    if (!crew.length) area.append(element("p", "No crew added."));
+
+    crew.forEach(person => {
+      const row = element("div", undefined, "crew-row");
+      const top = element("div", undefined, "crew-name");
+      const name = element("strong", person.name);
+      const remove = button("Remove", () => {
+        if (!confirm("Remove " + person.name + " from " + truck.name + "?")) return;
+        truck.crew = crewOf(truck).filter(p => p.memberId !== person.memberId);
+        const ok = save();
+        render(ok ? "Crew member removed." : "Unable to save responders on this device.");
+      });
+      remove.setAttribute("aria-label", "Remove " + person.name + " from " + truck.name);
+      top.append(name, remove);
+      const roles = element("div", undefined, "code-row crew-roles");
+      roles.setAttribute("role", "group");
+      roles.setAttribute("aria-label", person.name + " roles");
+
+      [["Driver", "driver"], ["Crew leader", "crewLeader"]].forEach(([label, key]) => {
+        const roleButton = button(label, () => {
+          const activate = !person[key];
+          if (activate) crewOf(truck).forEach(p => { p[key] = false; });
+          person[key] = activate;
+          const ok = save();
+          render(ok
+            ? (activate ? person.name + " selected as " + label.toLowerCase() + "."
+              : label + " cleared.")
+            : "Unable to save responders on this device.");
+        });
+        roleButton.setAttribute("aria-pressed", String(Boolean(person[key])));
+        roles.append(roleButton);
+      });
+      row.append(top, roles);
+      area.append(row);
+    });
+
+    const searchLabel = element("label", "Add crew member");
+    const search = element("input");
+    search.id = "crew-search-" + truck.id;
+    searchLabel.htmlFor = search.id;
+    search.type = "search";
+    search.autocomplete = "off";
+    search.placeholder = "Start typing a name";
+    const results = element("div", undefined, "crew-results");
+    results.hidden = true;
+    area.append(searchLabel, search, results);
+
+    function suggested(member) {
+      return member.brigadeId === truck.brigadeId ||
+        member.brigadeId === state.brigadeId ||
+        paged.has(member.brigadeId);
+    }
+
+    function otherTruck(memberId) {
+      return state.trucks.find(t => t.id !== truck.id &&
+        crewOf(t).some(person => person.memberId === memberId));
+    }
+
+    function showMatches() {
+      const query = normaliseName(search.value).split(/\s+/).filter(Boolean);
+      const currentIds = new Set(crewOf(truck).map(p => p.memberId));
+      results.replaceChildren();
+      const matched = members.filter(member => {
+        if (!member.id || !memberName(member) || currentIds.has(member.id)) return false;
+        const haystack = normaliseName(memberName(member));
+        return query.length ? query.every(part => haystack.includes(part)) : suggested(member);
+      }).sort((a,b) =>
+        Number(suggested(b)) - Number(suggested(a)) ||
+        memberName(a).localeCompare(memberName(b))
+      );
+      if (!matched.length) {
+        results.append(element("p", members.length
+          ? (query.length ? "No matching members." : "Type a name to search all brigades.")
+          : "No members registered in Setup."));
+      }
+      matched.slice(0, 12).forEach(member => {
+        const owner = otherTruck(member.id);
+        const choice = button("", () => {
+          if (crewOf(truck).some(person => person.memberId === member.id)) return;
+          const priorTruck = otherTruck(member.id);
+          if (priorTruck) {
+            if (!confirm(memberName(member) + " is on " + priorTruck.name +
+                ". Move them to " + truck.name + "?")) return;
+            priorTruck.crew = crewOf(priorTruck).filter(
+              person => person.memberId !== member.id
+            );
+          }
+          crewOf(truck).push({
+            memberId: member.id,
+            name: memberName(member),
+            brigadeId: member.brigadeId,
+            driver: false,
+            crewLeader: false
+          });
+          const ok = save();
+          render(ok ? memberName(member) + " added." : "Unable to save responders on this device.");
+          document.getElementById(search.id)?.focus();
+        });
+        choice.className = "crew-suggestion";
+        const detail = brigadeMap.get(member.brigadeId)?.name || "Brigade not found";
+        choice.append(
+          element("strong", memberName(member)),
+          element("small", detail + (owner ? " • On " + owner.name : ""))
+        );
+        results.append(choice);
+      });
+      if (matched.length > 12) results.append(element("p", "Keep typing to narrow the results."));
+      results.hidden = false;
+    }
+
+    search.addEventListener("focus", showMatches);
+    search.addEventListener("input", showMatches);
+    search.addEventListener("keydown", event => {
+      if (event.key === "Escape") results.hidden = true;
+    });
+    area.addEventListener("focusout", event => {
+      if (event.relatedTarget && !area.contains(event.relatedTarget)) results.hidden = true;
+    });
+    return area;
+  }
+
   function render(message = "") {
     content.replaceChildren();
     status.textContent = message;
@@ -89,6 +230,7 @@
     const brigades = list("turnoutDemoBrigades");
     const stations = list("turnoutDemoStations");
     const appliances = list("turnoutDemoAppliances");
+    const members = list("turnoutDemoMembers");
     const stationMap = new Map(stations.map(station => [station.id, station]));
     const brigadeMap = new Map(brigades.map(brigade => [brigadeId(brigade), brigade]));
     const paged = new Set(incident.pager?.brigadeIds || []);
@@ -228,7 +370,8 @@
         save();
       });
       km.addEventListener("blur", saveKm);
-      fields.append(codeRow, distanceLabel, km);
+      fields.append(codeRow, distanceLabel, km,
+        renderCrew(truck, members, brigadeMap, paged));
       card.append(header, fields);
       content.append(card);
     });
@@ -249,6 +392,10 @@
         status.textContent = "Choose Code 1 or Code 3 for each appliance.";
         return;
       }
+      if (state.trucks.some(t => !crewOf(t).some(person => person.driver))) {
+        status.textContent = "Select a driver for each responding appliance.";
+        return;
+      }
       if (save()) go("send");
     });
     next.id = "nextSend";
@@ -257,7 +404,7 @@
   }
 
   window.addEventListener("turnoutEventUpdated", sync);
-  ["brigadesUpdated", "stationsUpdated", "appliancesUpdated"].forEach(event =>
+  ["brigadesUpdated", "stationsUpdated", "appliancesUpdated", "membersUpdated"].forEach(event =>
     window.addEventListener(event, () => render())
   );
   // Refresh suggestions when the Responders tab is opened.
