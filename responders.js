@@ -6,6 +6,15 @@
 
   let incident = null;
   let state = null;
+  let distanceJobs = new Map();
+  let distanceResults = new Map();
+  let distanceNotes = new Map();
+
+  function resetDistanceTools() {
+    distanceJobs.clear();
+    distanceResults.clear();
+    distanceNotes.clear();
+  }
 
   function read(key, fallback) {
     try {
@@ -50,6 +59,7 @@
     if (!next?.id) {
       incident = null;
       state = null;
+      resetDistanceTools();
       try { localStorage.removeItem(responseKey); } catch {
         status.textContent = "Unable to clear the old responder draft.";
       }
@@ -60,6 +70,7 @@
     const saved = read(responseKey, null);
     let notice = "";
     if (state?.draftId !== next.id) {
+      resetDistanceTools();
       state = saved?.draftId === next.id && Array.isArray(saved.trucks)
         ? saved
         : { draftId: next.id, brigadeId: "", address: next.address || "", trucks: [] };
@@ -69,7 +80,8 @@
     if (state.address !== (next.address || "")) {
       const hadDistance = state.trucks.some(truck => truck.km !== "");
       state.address = next.address || "";
-      state.trucks.forEach(truck => { truck.km = ""; });
+      state.trucks.forEach(truck => { truck.km = ""; delete truck.distanceSource; });
+      resetDistanceTools();
       notice = hadDistance ? "Address changed. Re-enter the one-way distances." : "";
       save(notice);
     }
@@ -385,6 +397,112 @@
     return panel;
   }
 
+  function distanceAttribution() {
+    const line = element("p", undefined, "distance-attribution");
+    const provider = element("a", "Geoapify");
+    provider.href = "https://www.geoapify.com/";
+    provider.target = "_blank";
+    provider.rel = "noopener";
+    const osm = element("a", "© OpenStreetMap contributors");
+    osm.href = "https://www.openstreetmap.org/copyright";
+    osm.target = "_blank";
+    osm.rel = "noopener";
+    line.append(element("span", "Powered by "), provider, element("span", " · "), osm);
+    return line;
+  }
+
+  function stationAddress(truck) {
+    return String(list("turnoutDemoStations").find(s => s.id === truck.stationId)?.address || "").trim();
+  }
+
+  function distanceStillCurrent(job) {
+    return Boolean(state && incident && state.draftId === job.draftId &&
+      state.trucks.includes(job.truck) && incident.address === job.address &&
+      stationAddress(job.truck) === job.station && job.truck.km === job.km);
+  }
+
+  function renderDistanceTools(truck) {
+    const panel = element("div", undefined, "distance-tools");
+    const pending = distanceJobs.get(truck.id);
+    const previous = distanceResults.get(truck.id);
+    const calc = button(pending ? "Calculating..." : "Calculate km (test)", async () => {
+      if (distanceJobs.has(truck.id)) return;
+      const address = String(incident?.address || "").trim();
+      const station = stationAddress(truck);
+      if (!address || !station) {
+        distanceNotes.set(truck.id, "Add the event address and station address first.");
+        render();
+        return;
+      }
+      if (!window.TurnoutDistance?.isConfigured()) {
+        distanceNotes.set(truck.id, "Configure the restricted map test key in Setup, or enter km manually.");
+        render();
+        return;
+      }
+      if (!confirm("Test addresses only. This sends the station and event addresses and coordinates to Geoapify. Only continue with public or fictional locations, not confidential incident details.")) return;
+      const job = { draftId:state.draftId, truck, address, station, km:truck.km };
+      distanceJobs.set(truck.id, job);
+      distanceResults.delete(truck.id);
+      distanceNotes.delete(truck.id);
+      render();
+      try {
+        const result = await window.TurnoutDistance.roadKm(station, address);
+        if (distanceJobs.get(truck.id) === job && distanceStillCurrent(job)) {
+          distanceResults.set(truck.id, {job, result});
+        }
+      } catch (error) {
+        if (distanceJobs.get(truck.id) === job && distanceStillCurrent(job)) {
+          const message = String(error?.message || "");
+          const safe = /^(Map service|Check the restricted|Map request limit|Address not matched|Only a street|House number|No usable road|Set up the map|Enter the station)/.test(message);
+          distanceNotes.set(truck.id, safe ? message : "Could not calculate distance. Enter km manually.");
+        }
+      } finally {
+        if (distanceJobs.get(truck.id) === job) {
+          distanceJobs.delete(truck.id);
+          // Do not replace fields belonging to an unrelated incident.
+          if (state?.draftId === job.draftId) render();
+        }
+      }
+    });
+    calc.disabled = Boolean(pending);
+    panel.append(calc);
+    if (pending) panel.append(element("p", "Checking addresses and driving route..."));
+    const note = distanceNotes.get(truck.id);
+    if (note) panel.append(element("p", note));
+    if (previous && distanceStillCurrent(previous.job)) {
+      const {job, result} = previous;
+      const review = element("div", undefined, "distance-review");
+      review.append(
+        element("strong", "Road estimate: " + result.km + " km"),
+        element("p", "Station match: " + result.origin),
+        element("p", "Event match: " + result.destination),
+        element("p", "Check both matches. This is a passenger-car road estimate, not the recorded appliance route.")
+      );
+      review.append(button("Use " + result.km + " km", () => {
+        if (!distanceStillCurrent(job)) {
+          distanceResults.delete(truck.id);
+          render("Address or distance changed. Recalculate the estimate.");
+          return;
+        }
+        truck.km = String(result.km);
+        truck.distanceSource = "geoapify_estimate";
+        distanceResults.delete(truck.id);
+        distanceNotes.delete(truck.id);
+        const ok = save();
+        render(ok ? "Road estimate saved. You can edit the distance." : "Unable to save responders on this device.");
+      }));
+      review.append(button("Discard estimate", () => {
+        distanceResults.delete(truck.id);
+        render();
+      }), distanceAttribution());
+      panel.append(review);
+    }
+    if (truck.distanceSource === "geoapify_estimate") {
+      panel.append(element("p", "Saved map estimate. Edit km if the actual route differs."), distanceAttribution());
+    }
+    return panel;
+  }
+
   function render(message = "") {
     content.replaceChildren();
     status.textContent = message;
@@ -483,6 +601,9 @@
       const remove = button("Remove", () => {
         if (!confirm("Remove " + truck.name + " from this incident?")) return;
         state.trucks = state.trucks.filter(t => t.id !== truck.id);
+        distanceJobs.delete(truck.id);
+        distanceResults.delete(truck.id);
+        distanceNotes.delete(truck.id);
         const ok = save();
         render(ok ? "Appliance removed." : "Unable to save responders on this device.");
       });
@@ -520,6 +641,7 @@
         const n = km.valueAsNumber;
         if (km.value === "" || !Number.isFinite(n) || n < 0) {
           truck.km = "";
+          delete truck.distanceSource;
           if (km.value !== "") {
             km.value = "";
             save("Enter a non-negative distance.");
@@ -536,10 +658,18 @@
       km.addEventListener("input", () => {
         const n = km.valueAsNumber;
         truck.km = Number.isFinite(n) && n >= 0 ? String(Math.round(n)) : "";
+        if (truck.km === "") delete truck.distanceSource;
+        else truck.distanceSource = "manual";
+        distanceJobs.delete(truck.id);
+        distanceResults.delete(truck.id);
+        distanceNotes.delete(truck.id);
+        // Keep the input focused; stale pending/review controls must be removed immediately.
+        const toolsPanel = fields.querySelector?.(".distance-tools");
+        if (toolsPanel) toolsPanel.replaceWith(renderDistanceTools(truck));
         save();
       });
       km.addEventListener("blur", saveKm);
-      fields.append(codeRow, distanceLabel, km,
+      fields.append(codeRow, distanceLabel, km, renderDistanceTools(truck),
         renderCrew(truck, members, brigadeMap, paged));
       card.append(header, fields);
       content.append(card);
@@ -579,6 +709,10 @@
   }
 
   window.addEventListener("turnoutEventUpdated", sync);
+  window.addEventListener("distanceSettingsUpdated", () => {
+    resetDistanceTools();
+    render();
+  });
   ["brigadesUpdated", "stationsUpdated", "appliancesUpdated", "membersUpdated"].forEach(event =>
     window.addEventListener(event, () => render())
   );
