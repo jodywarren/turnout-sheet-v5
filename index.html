@@ -41,10 +41,34 @@
 
   </main>
 
-  <dialog id="setup">
-    <h2>Brigade Setup</h2>
-    <button id="closeSetup">Close</button>
-  </dialog>
+
+<dialog id="setup">
+  <h2>Brigade Setup</h2>
+
+  <form id="setupForm">
+
+    <p>
+      <label for="brigadeName">Brigade name</label>
+      <input id="brigadeName" type="text"
+             placeholder="Connewarre" required>
+    </p>
+
+    <p>
+      <label for="brigadeCode">Pager code</label>
+      <input id="brigadeCode" type="text"
+             placeholder="CONN" maxlength="4"
+             pattern="[A-Za-z]{4}" required>
+    </p>
+
+    <button type="submit">Save</button>
+
+  </form>
+
+  <p id="setupStatus" role="status"></p>
+
+  <button id="closeSetup">Close</button>
+</dialog>
+
 
   <footer>Version 6.0.1</footer>
 
