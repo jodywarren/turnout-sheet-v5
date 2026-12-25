@@ -144,6 +144,17 @@
       margin-top: 3px;
     }
     #responders .crew-results p { padding: 0 10px; }
+    #responders .distance-tools { margin: 8px 0 12px; }
+    #responders .distance-tools button { width: 100%; margin: 4px 0; }
+    #responders .distance-review {
+      padding: 10px;
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 6px;
+      margin-top: 8px;
+    }
+    #responders .distance-review p { margin: 7px 0; overflow-wrap: anywhere; }
+    #responders .distance-attribution { font-size: 0.8rem; overflow-wrap: anywhere; }
+    #responders .distance-tools p { margin: 6px 0; }
     #responders .member-flags { margin-top: 8px; }
     #responders .member-flags button { font-size: 0.9rem; }
     #responders .member-flags .ba-flag[aria-pressed="true"] {
@@ -449,10 +460,27 @@
       </div>
     </details>
 
+    <details>
+      <summary>Distance calculator (test only)</summary>
+      <div class="admin-content">
+        <p>For public or fictional test addresses only. Calculation sends the two addresses and coordinates to Geoapify. Do not use actual incident details.</p>
+        <p>Use a free, website-restricted test key from <a href="https://myprojects.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify MyProjects</a>. Restrict it to this website. Never put a key in GitHub.</p>
+        <form id="distanceSetupForm">
+          <p>
+            <label for="distanceApiKey">Restricted map test key</label>
+            <input id="distanceApiKey" type="password" autocomplete="off" placeholder="Paste test key here" required>
+          </p>
+          <button type="submit">Save test key</button>
+          <button type="button" id="clearDistanceKey">Remove test key</button>
+        </form>
+        <p id="distanceSetupStatus" role="status"></p>
+        <p>Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+      </div>
+    </details>
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.3.4</footer>
+  <footer>Version 6.3.5</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
@@ -460,6 +488,7 @@
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
   <script src="event.js?v=6340"></script>
-  <script src="responders.js?v=6330"></script>
+  <script src="distance.js?v=6350"></script>
+  <script src="responders.js?v=6350"></script>
 </body>
 </html>
