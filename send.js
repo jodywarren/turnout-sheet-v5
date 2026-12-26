@@ -150,11 +150,11 @@
   function go(page) {
     document.querySelector('nav button[data-page="' + page + '"]').click();
   }
-  async function copyReport(report, preview) {
+  async function copyReport(report, preview, feedback = status) {
     try {
       if (!navigator.clipboard?.writeText) throw Error("Clipboard unavailable");
       await navigator.clipboard.writeText(report);
-      status.textContent = "Report copied.";
+      feedback.textContent = "Report copied.";
     } catch {
       try {
         const selection = window.getSelection();
@@ -162,9 +162,9 @@
         range.selectNodeContents(preview);
         selection.removeAllRanges();
         selection.addRange(range);
-        status.textContent = "Report selected. Copy it using your device's copy command.";
+        feedback.textContent = "Report selected. Copy it using your device's copy command.";
       } catch {
-        status.textContent = "Unable to copy automatically. Select the report and copy it manually.";
+        feedback.textContent = "Unable to copy automatically. Select the report and copy it manually.";
       }
     }
   }
@@ -286,12 +286,190 @@
       element("p", "Your phone opens a message draft. You must press Send there. If the text does not appear, use Copy report and paste it into the message. Long reports may be split into multiple messages.", "sms-note"));
     return panel;
   }
+  // Saved turnouts are read-only report snapshots, separate from the active draft.
+  const archiveKey = "turnoutDemoSavedTurnouts";
+  const archiveDialog = document.getElementById("savedTurnouts");
+  const archiveSearch = document.getElementById("savedSearch");
+  const archiveList = document.getElementById("savedList");
+  const archiveDetail = document.getElementById("savedDetail");
+  const archiveStatus = document.getElementById("savedStatus");
+  const archiveListView = document.getElementById("savedListView");
+
+  function loadSaved() {
+    const raw = localStorage.getItem(archiveKey);
+    if (raw === null) return [];
+    const records = JSON.parse(raw);
+    if (!Array.isArray(records) || records.some(r => !r ||
+        typeof r.draftId !== "string" || typeof r.brigadeId !== "string" ||
+        typeof r.report !== "string" || !Array.isArray(r.warnings))) {
+      throw Error("Invalid saved turnouts");
+    }
+    return records;
+  }
+  function writeSaved(records) {
+    localStorage.setItem(archiveKey, JSON.stringify(records));
+  }
+  function sameRecord(a, b) {
+    return a.draftId === b.draftId && a.brigadeId === b.brigadeId;
+  }
+  function makeSavedRecord(incident, response, brigades, report, warnings, now) {
+    const current = response?.draftId === incident?.id ? response : {};
+    const brigadeId = text(current.brigadeId);
+    const brigade = array(brigades).find(b => (b.id || b.code) === brigadeId);
+    return {
+      draftId: text(incident?.id),
+      brigadeId,
+      number: text(incident?.number),
+      date: text(incident?.date),
+      time: text(incident?.time),
+      address: text(incident?.address),
+      brigade: text(brigade?.name),
+      report,
+      warnings: warnings.slice(),
+      savedAt: now
+    };
+  }
+  function filterSaved(records, query) {
+    const words = text(query).toLowerCase().split(/\s+/).filter(Boolean);
+    return records.filter(record => {
+      const haystack = [record.number, record.address, record.date,
+        dateLabel(record.date), record.brigade].map(text).join(" ").toLowerCase();
+      return words.every(word => haystack.includes(word));
+    }).sort((a,b) => {
+      const date = (text(b.date) + " " + text(b.time)).localeCompare(text(a.date) + " " + text(a.time));
+      return date || text(b.savedAt).localeCompare(text(a.savedAt));
+    });
+  }
+  function saveCurrent(expectedDraft, expectedReport, feedback) {
+    const incident = read("turnoutDemoIncident", null);
+    const response = read("turnoutDemoResponse", null);
+    const brigades = read("turnoutDemoBrigades", []);
+    const {report,warnings} = buildReport(incident,response,brigades);
+    if (!incident?.id || incident.id !== expectedDraft || !report || report !== expectedReport) {
+      render();
+      status.textContent = "The draft changed. Review the report before saving.";
+      return;
+    }
+    if (response?.draftId !== incident.id || !text(response.brigadeId) ||
+        !array(brigades).some(b => (b.id || b.code) === response.brigadeId)) {
+      feedback.textContent = "Select your brigade on Responders before saving.";
+      return;
+    }
+    const record = makeSavedRecord(incident,response,brigades,report,warnings,new Date().toISOString());
+    try {
+      const records = loadSaved();
+      const index = records.findIndex(r => sameRecord(r,record));
+      if (index >= 0 && records[index].report === report &&
+          JSON.stringify(records[index].warnings) === JSON.stringify(warnings)) {
+        feedback.textContent = "This version of the turnout is already saved.";
+        return;
+      }
+      let prompt = index >= 0 ? "Update the saved copy of this turnout?" : "";
+      if (warnings.length) {
+        prompt += (prompt ? "\n\n" : "") + "There are " + warnings.length +
+          " items to review. Save this report with those items marked?";
+      }
+      if (prompt && !window.confirm(prompt)) return;
+      if (index >= 0) records[index] = record;
+      else records.push(record);
+      writeSaved(records);
+      feedback.textContent = index >= 0 ? "Saved turnout updated on this device." : "Turnout saved on this device.";
+    } catch {
+      feedback.textContent = "Unable to save. Device storage may be full or unavailable. Copy the report before clearing your draft.";
+    }
+  }
+  function renderArchiveList() {
+    archiveListView.hidden = false;
+    archiveDetail.hidden = true;
+    archiveDetail.replaceChildren();
+    archiveList.replaceChildren();
+    archiveStatus.textContent = "";
+    try {
+      const records = loadSaved();
+      const matches = filterSaved(records,archiveSearch.value);
+      archiveStatus.textContent = matches.length + " of " + records.length + " saved turnouts";
+      if (!matches.length) {
+        archiveList.append(element("p",records.length ? "No matching turnouts." : "No saved turnouts yet."));
+        return;
+      }
+      matches.forEach(record => {
+        const card = element("button",undefined,"saved-record");
+        card.type = "button";
+        card.append(
+          element("strong",shown(record.number)),
+          element("span",dateLabel(record.date) + " · " + timeLabel(record.time)),
+          element("span",shown(record.address)),
+          element("span",shown(record.brigade) + (record.warnings.length ? " · Needs review" : ""))
+        );
+        card.addEventListener("click",() => showSaved(record));
+        archiveList.append(card);
+      });
+    } catch {
+      archiveStatus.textContent = "Saved turnouts could not be read. Your existing records have not been changed.";
+    }
+  }
+  function showSaved(expected) {
+    let record;
+    try { record = loadSaved().find(r => sameRecord(r,expected)); }
+    catch {
+      archiveStatus.textContent = "Saved turnouts could not be read.";
+      return;
+    }
+    if (!record) { renderArchiveList(); return; }
+    archiveListView.hidden = true;
+    archiveDetail.hidden = false;
+    archiveStatus.textContent = "";
+    archiveDetail.replaceChildren();
+    archiveDetail.append(button("Back to saved turnouts",renderArchiveList),
+      element("h3",shown(record.number)),
+      element("p",dateLabel(record.date) + " · " + shown(record.brigade)));
+    if (record.warnings.length) {
+      const details = element("details",undefined,"report-checks");
+      const list = element("ul");
+      record.warnings.forEach(w => list.append(element("li",String(w))));
+      details.append(element("summary","Saved with " + record.warnings.length + " items to review"),list);
+      archiveDetail.append(details);
+    }
+    const preview = element("pre",record.report,"report-preview");
+    preview.tabIndex = 0;
+    preview.setAttribute("aria-label","Saved turnout report");
+    archiveDetail.append(preview,
+      button("Copy saved report",() => copyReport(record.report,preview,archiveStatus)),
+      button("Delete saved turnout",() => {
+        if (!window.confirm("Delete this saved turnout from this device? The active draft will not be changed.")) return;
+        try {
+          const records = loadSaved();
+          const current = records.find(r => sameRecord(r,record));
+          // Do not delete a newer saved copy from another tab.
+          if (!current || current.savedAt !== record.savedAt || current.report !== record.report) {
+            renderArchiveList();
+            archiveStatus.textContent = "The saved turnout changed. Open it again.";
+            return;
+          }
+          writeSaved(records.filter(r => !sameRecord(r,record)));
+          renderArchiveList();
+          archiveStatus.textContent = "Saved turnout deleted.";
+        } catch {
+          archiveStatus.textContent = "Unable to delete the saved turnout.";
+        }
+      })
+    );
+  }
+  function openArchive() {
+    archiveSearch.value = "";
+    renderArchiveList();
+    if (!archiveDialog.open) archiveDialog.showModal();
+  }
+  document.getElementById("openSavedTurnouts").addEventListener("click",openArchive);
+  document.getElementById("closeSavedTurnouts").addEventListener("click",() => archiveDialog.close());
+  archiveSearch.addEventListener("input",renderArchiveList);
+
   function render() {
     content.replaceChildren();
     status.textContent = "";
     const {report,warnings} = currentReport();
     if (!report) {
-      content.append(element("p","Start an event first."), button("Back to Event", () => go("event")));
+      content.append(element("p","Start an event first."), button("Back to Event", () => go("event")), button("Saved turnouts", openArchive));
       return;
     }
     // Missing data is highlighted, never filled with a guess.
@@ -308,10 +486,14 @@
     preview.tabIndex = 0;
     preview.setAttribute("aria-label","Turnout report");
     const actions = element("div",undefined,"send-actions");
-    actions.append(button("Copy report", () => copyReport(report, preview)));
-    content.append(preview,actions,smsPanel(report, read("turnoutDemoIncident", null)?.id),button("Back to Responders", () => go("responders")));
+    const draftId = read("turnoutDemoIncident", null)?.id;
+    const saveFeedback = element("p");
+    saveFeedback.setAttribute("role","status");
+    actions.append(button("Copy report", () => copyReport(report, preview)),
+      button("Save turnout", () => saveCurrent(draftId, report, saveFeedback)),saveFeedback);
+    content.append(preview,actions,smsPanel(report, draftId),button("Saved turnouts", openArchive),button("Back to Responders", () => go("responders")));
   }
-  window.TurnoutReport = Object.freeze({buildReport,currentReport,normaliseMobile,resolveRecipients,smsUri});
+  window.TurnoutReport = Object.freeze({buildReport,currentReport,normaliseMobile,resolveRecipients,smsUri,makeSavedRecord,filterSaved});
   document.querySelector('nav button[data-page="send"]').addEventListener("click",render);
   window.addEventListener("turnoutEventUpdated",render);
   window.addEventListener("brigadesUpdated",render);
