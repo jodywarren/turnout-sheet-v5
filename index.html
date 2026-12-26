@@ -4,8 +4,30 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Turnout Sheet</title>
+  <meta name="theme-color" content="#162832">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Turnout Sheet">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <style>
+    #installHelp {
+      margin: 12px 0;
+      padding: 12px;
+      border: 1px solid var(--border, #cccccc);
+      border-radius: 8px;
+    }
+    #installHelp summary { font-weight: bold; cursor: pointer; }
+    #installHelp button { width: 100%; min-height: 44px; margin-top: 10px; }
+    #installHelp p { line-height: 1.5; }
+    #installStatus:empty { display: none; }
+    #offlineNotice {
+      padding: 10px 14px;
+      background: #fff4d7;
+      color: #513500;
+      font-size: .95rem;
+    }
     #setup {
       width: min(720px, calc(100% - 32px));
       max-height: 85vh;
@@ -281,12 +303,21 @@
     <button data-page="send">Send</button>
   </nav>
 
+  <p id="offlineNotice" role="status" hidden>Offline: use manual entry. Screenshot reading and map distances may need internet. SMS requires mobile service.</p>
   <main>
     <section id="event">
       <h2>Event</h2>
       <button id="addPagerScreenshot" type="button">Add pager screenshot</button>
       <button id="manualEvent" type="button">Enter manually</button>
       <button id="openSavedTurnouts" type="button">Saved turnouts</button>
+      <details id="installHelp">
+        <summary>Install on your phone</summary>
+        <button id="installApp" type="button" hidden>Install Turnout Sheet</button>
+        <p id="installStatus" role="status"></p>
+        <p><strong>Android:</strong> Open in Chrome. Use the browser menu to install or add to home screen.</p>
+        <p><strong>iPhone:</strong> Open in Safari. Tap Share, then Add to Home Screen. Choose Open as Web App if shown.</p>
+        <p>Open the app online before using it offline. This is still a test app.</p>
+      </details>
       <p id="eventStatus" role="status"></p>
       <form id="eventForm" hidden>
         <p>
@@ -582,7 +613,7 @@
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.4.2</footer>
+  <footer>Version 6.4.3</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
@@ -593,5 +624,6 @@
   <script src="distance.js?v=6360"></script>
   <script src="responders.js?v=6360"></script>
   <script src="send.js?v=6420"></script>
+  <script src="install.js?v=6430"></script>
 </body>
 </html>
