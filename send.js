@@ -1,4 +1,4 @@
-// Local preview only. No report or contact details are transmitted.
+// Local report preview and SMS drafts. The phone owner decides whether to send.
 (() => {
   "use strict";
   const content = document.getElementById("sendContent");
@@ -168,6 +168,124 @@
       }
     }
   }
+  // Keep SMS destinations in the local member registry, not in the report.
+  function normaliseMobile(value) {
+    const number = text(value).replace(/[ ()-]/g, "");
+    if (/^04[0-9]{8}$/.test(number)) return "+61" + number.slice(1);
+    if (/^614[0-9]{8}$/.test(number)) return "+" + number;
+    if (/^\+614[0-9]{8}$/.test(number)) return number;
+    return "";
+  }
+  function memberName(member) {
+    return [text(member.firstName), text(member.lastName)].filter(Boolean).join(" ");
+  }
+  function resolveRecipients(incident, response, brigades, members) {
+    const empty = {brigade: null, primary: null, primaryMessage: "Select your brigade on Responders.", others: []};
+    if (!incident?.id || response?.draftId !== incident.id) return empty;
+    const brigade = array(brigades).find(b => (b.id || b.code) === response.brigadeId);
+    if (!brigade) return empty;
+    const registry = new Map(array(members).filter(m => m.id).map(m => [m.id, m]));
+    const nominated = registry.get(brigade.recipientId);
+    const makeRecipient = member => {
+      if (!member) return null;
+      const name = memberName(member);
+      const mobile = normaliseMobile(member.phone);
+      return name && mobile ? {id:member.id, name, mobile} : null;
+    };
+    const primary = nominated?.brigadeId === (brigade.id || brigade.code) ? makeRecipient(nominated) : null;
+    const primaryMessage = primary ? "" : "Set a report recipient with a valid mobile number in Setup.";
+    const people = [
+      ...array(response.trucks).flatMap(t => array(t.crew)),
+      ...array(response.otherResponders?.direct),
+      ...array(response.otherResponders?.station)
+    ];
+    const seen = new Set(primary ? [primary.mobile] : []);
+    const others = [];
+    // Give the OIC first position, followed by other recorded responders.
+    people.sort((a,b) => Number(b.memberId === response.oicMemberId) - Number(a.memberId === response.oicMemberId));
+    for (const person of people) {
+      const recipient = makeRecipient(registry.get(person.memberId));
+      if (!recipient || recipient.id === primary?.id || seen.has(recipient.mobile)) continue;
+      seen.add(recipient.mobile);
+      others.push({...recipient, isOic:person.memberId === response.oicMemberId});
+    }
+    return {brigade, primary, primaryMessage, others};
+  }
+  function currentRecipients() {
+    return resolveRecipients(read("turnoutDemoIncident", null),
+      read("turnoutDemoResponse", null), read("turnoutDemoBrigades", []),
+      read("turnoutDemoMembers", []));
+  }
+  function smsUri(mobile, report) {
+    const number = normaliseMobile(mobile);
+    return number && report ? "sms:" + number + "?body=" + encodeURIComponent(report) : "";
+  }
+  function openSms(expected, primary, draftId, expectedReport) {
+    // Resolve again at the moment of use so stale names, numbers and incidents cannot be used.
+    const incident = read("turnoutDemoIncident", null);
+    const {report,warnings} = currentReport();
+    const recipients = currentRecipients();
+    const recipient = primary ? recipients.primary : recipients.others.find(r => r.id === expected.id);
+    if (incident?.id !== draftId || !report || report !== expectedReport ||
+        !recipient || recipient.id !== expected.id || recipient.mobile !== expected.mobile ||
+        recipient.name !== expected.name) {
+      render();
+      status.textContent = "The report or recipient changed. Review it before opening SMS.";
+      return;
+    }
+    let prompt = "Open an SMS draft to " + recipient.name + "?\n\nUse fictional test details only. Check the recipient and message before sending.";
+    if (warnings.length) prompt += "\n\nThere are " + warnings.length + " items to review in this report.";
+    if (!window.confirm(prompt)) return;
+    try {
+      const uri = smsUri(recipient.mobile, report);
+      if (!uri) throw Error("Invalid SMS details");
+      status.textContent = "SMS draft requested for " + recipient.name + ". Check your Messages app. Nothing has been sent by Turnout Sheet.";
+      window.location.href = uri;
+    } catch {
+      status.textContent = "Unable to open SMS. Copy the report and use your phone's Messages app.";
+    }
+  }
+  function smsPanel(report, draftId) {
+    const recipients = currentRecipients();
+    const panel = element("div", undefined, "sms-panel");
+    panel.append(element("h3", "Send by SMS"),
+      element("p", "Test only. Use fictional details and a mobile number you have permission to test."));
+    const primary = recipients.primary;
+    panel.append(element("h4", recipients.brigade ? "Report recipient · " + recipients.brigade.name : "Report recipient"));
+    if (primary) {
+      panel.append(element("p", primary.name, "recipient-name"),
+        button("SMS to brigade recipient", () => openSms(primary, true, draftId, report)));
+    } else {
+      const send = button("SMS to brigade recipient", () => {});
+      send.disabled = true;
+      panel.append(element("p", recipients.primaryMessage), send);
+    }
+    panel.append(element("h4", "Send a separate copy"));
+    const label = element("label", "Responding member");
+    const select = element("select");
+    select.id = "smsMember";
+    label.htmlFor = select.id;
+    const placeholder = element("option", recipients.others.length ? "Select a member" : "No other members with a valid mobile");
+    placeholder.value = "";
+    select.append(placeholder);
+    for (const recipient of recipients.others) {
+      const option = element("option", recipient.name + (recipient.isOic ? " (OIC)" : ""));
+      option.value = recipient.id;
+      select.append(option);
+    }
+    select.disabled = !recipients.others.length;
+    const sendMember = button("SMS to selected member", () => {
+      const selected = recipients.others.find(r => r.id === select.value);
+      if (selected) openSms(selected, false, draftId, report);
+    });
+    sendMember.disabled = true;
+    select.addEventListener("change", () => {
+      sendMember.disabled = !recipients.others.some(r => r.id === select.value);
+    });
+    panel.append(label,select,sendMember,
+      element("p", "Your phone opens a message draft. You must press Send there. If the text does not appear, use Copy report and paste it into the message. Long reports may be split into multiple messages.", "sms-note"));
+    return panel;
+  }
   function render() {
     content.replaceChildren();
     status.textContent = "";
@@ -191,11 +309,12 @@
     preview.setAttribute("aria-label","Turnout report");
     const actions = element("div",undefined,"send-actions");
     actions.append(button("Copy report", () => copyReport(report, preview)));
-    content.append(preview,actions,button("Back to Responders", () => go("responders")));
+    content.append(preview,actions,smsPanel(report, read("turnoutDemoIncident", null)?.id),button("Back to Responders", () => go("responders")));
   }
-  window.TurnoutReport = Object.freeze({buildReport,currentReport});
+  window.TurnoutReport = Object.freeze({buildReport,currentReport,normaliseMobile,resolveRecipients,smsUri});
   document.querySelector('nav button[data-page="send"]').addEventListener("click",render);
   window.addEventListener("turnoutEventUpdated",render);
   window.addEventListener("brigadesUpdated",render);
+  window.addEventListener("membersUpdated",render);
   render();
 })();
