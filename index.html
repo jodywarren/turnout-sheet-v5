@@ -230,7 +230,42 @@
     }
     #send .sms-panel button:disabled { opacity: .55; }
     #send .sms-note { font-size: .9rem; margin-bottom: 0; }
-    #sendStatus { overflow-wrap: anywhere; }
+    #sendStatus, #savedStatus { overflow-wrap: anywhere; }
+    #send .send-actions button + button { margin-top: 8px; }
+    #savedTurnouts {
+      width: min(720px, calc(100% - 32px));
+      max-height: 85vh;
+      overflow-y: auto;
+      box-sizing: border-box;
+      padding: 16px;
+    }
+    #savedTurnouts h2 { margin-top: 0; }
+    #savedTurnouts label { display: block; font-weight: bold; margin-bottom: 6px; }
+    #savedSearch {
+      width: 100%; min-height: 44px; padding: 10px;
+      box-sizing: border-box; font: inherit; color: inherit;
+      background: var(--surface, #ffffff);
+      border: 1px solid var(--border, #cccccc); border-radius: 6px;
+    }
+    #savedTurnouts button { min-height: 44px; margin: 6px 0; }
+    #savedTurnouts .saved-record {
+      text-align: left; width: 100%; display: block;
+      padding: 12px; overflow-wrap: anywhere;
+    }
+    #savedTurnouts .saved-record strong, #savedTurnouts .saved-record span {
+      display: block; margin: 3px 0;
+    }
+    #savedTurnouts .saved-record span { font-weight: normal; }
+    #savedTurnouts .report-preview {
+      white-space: pre-wrap; overflow-wrap: anywhere; font: inherit;
+      line-height: 1.5; border: 1px solid var(--border, #cccccc);
+      border-radius: 8px; padding: 12px; user-select: text;
+    }
+    #savedTurnouts #closeSavedTurnouts { width: 100%; margin-top: 12px; }
+    #savedDetail > button { display: block; width: 100%; }
+    #savedDetail > button:nth-last-child(2) {
+      background: #246b42; color: white; border-color: #246b42;
+    }
   </style>
 </head>
 
@@ -251,6 +286,7 @@
       <h2>Event</h2>
       <button id="addPagerScreenshot" type="button">Add pager screenshot</button>
       <button id="manualEvent" type="button">Enter manually</button>
+      <button id="openSavedTurnouts" type="button">Saved turnouts</button>
       <p id="eventStatus" role="status"></p>
       <form id="eventForm" hidden>
         <p>
@@ -411,6 +447,19 @@
     </section>
   </main>
 
+  <dialog id="savedTurnouts" aria-labelledby="savedTitle">
+    <h2 id="savedTitle">Saved turnouts</h2>
+    <p>Test only. Copies are stored on this device, not online. Use fictional details.</p>
+    <div id="savedListView">
+      <label for="savedSearch">Find a turnout</label>
+      <input id="savedSearch" type="search" placeholder="Event number, date or address" autocomplete="off">
+      <div id="savedList"></div>
+    </div>
+    <div id="savedDetail" hidden></div>
+    <p id="savedStatus" role="status"></p>
+    <button id="closeSavedTurnouts" type="button">Close</button>
+  </dialog>
+
   <dialog id="setup">
     <h2>Administration</h2>
     <p>Test mode only</p>
@@ -533,7 +582,7 @@
     <button id="closeSetup">Close</button>
   </dialog>
 
-  <footer>Version 6.4.1</footer>
+  <footer>Version 6.4.2</footer>
 
   <script src="app.js"></script>
   <script src="setup.js"></script>
@@ -543,6 +592,6 @@
   <script src="event.js?v=6340"></script>
   <script src="distance.js?v=6360"></script>
   <script src="responders.js?v=6360"></script>
-  <script src="send.js?v=6410"></script>
+  <script src="send.js?v=6420"></script>
 </body>
 </html>
