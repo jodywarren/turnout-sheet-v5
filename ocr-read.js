@@ -76,6 +76,19 @@ function combineTopTexts(results, maxCount = 3) {
     .join("\n\n");
 }
 
+// Convert Tesseract TSV word boxes to line bounds. All coordinates are in
+// the processed canvas, and are mapped back to the original by pager.js.
+export function tsvLines(tsv){
+  const map=new Map();
+  for(const row of String(tsv||"").split(/\r?\n/)){
+    const f=row.split("\t");if(f[0]!=="5"||f.length<12||!f[11].trim())continue;
+    const [left,top,width,height]=f.slice(6,10).map(Number);if(![left,top,width,height].every(Number.isFinite)||width<=0||height<=0)continue;
+    const key=f.slice(1,5).join(":");const text=f.slice(11).join("\t");
+    const l=map.get(key)||{text:"",left,top,right:left+width,bottom:top+height};
+    l.text+=(l.text?" ":"")+text;l.left=Math.min(l.left,left);l.top=Math.min(l.top,top);l.right=Math.max(l.right,left+width);l.bottom=Math.max(l.bottom,top+height);map.set(key,l);
+  }
+  return [...map.values()];
+}
 export async function readPreparedOcr(preparedImage, options = {}) {
   const workerSource = getWorkerSource();
   const passes = buildPasses(preparedImage);
@@ -111,7 +124,7 @@ export async function readPreparedOcr(preparedImage, options = {}) {
         preserve_interword_spaces: "1"
       });
 
-      const result = await worker.recognize(pass.canvas);
+      const result = await worker.recognize(pass.canvas,{}, {text:true,tsv:true});
       const rawText = normaliseRawText(result?.data?.text || "");
       const confidence = Number(result?.data?.confidence || 0);
       const qualityScore = scoreRawTextQuality(rawText) + Math.round(confidence / 10);
@@ -121,7 +134,7 @@ export async function readPreparedOcr(preparedImage, options = {}) {
         label: pass.label,
         rawText,
         confidence,
-        qualityScore
+        qualityScore, width:pass.canvas.width,height:pass.canvas.height,lines:tsvLines(result?.data?.tsv)
       });
 
       // Early stop if we already have a clearly strong result
