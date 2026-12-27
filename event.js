@@ -10,7 +10,7 @@
   const fileInput = document.createElement("input");
   fileInput.type = "file"; fileInput.accept = "image/*"; fileInput.hidden = true;
   screenshot.after(fileInput);
-  const fields = ["number","date","time","address","callType","areaCode","dispatchFamily","dispatchCode","role","notes","injuryNotes"];
+  const fields = ["number","date","time","address","callType","areaCode","dispatchFamily","dispatchCode","role","notes","injuryNotes","controlName","weather","structureType","structureArea","structureNotes","alarmType","alarmZone","alarmNotes"];
   const agencyKeys = ["police","ambulance","frv","ses","other"];
   const field = name => form.elements.namedItem(name);
   const val = name => field(name)?.value.trim() || "";
@@ -53,11 +53,27 @@
   function collect() {
     return {id:draftId,...Object.fromEntries(fields.map(f=>[f,val(f)])),roleSource,pager:pagerData,agencies:collectAgencies(),controller:controller(),vehicles};
   }
+  const correction = document.getElementById("eventCorrections");
+  const typeTabs = [...document.querySelectorAll(".incident-type-tab")];
+  function openType(which="") {
+    for(const tab of typeTabs) {
+      const open=tab.dataset.detail===which;
+      tab.setAttribute("aria-expanded",String(open));
+      document.getElementById(tab.getAttribute("aria-controls")).hidden=!open;
+    }
+  }
+  typeTabs.forEach(tab=>tab.addEventListener("click",()=>openType(tab.getAttribute("aria-expanded")==="true"?"":tab.dataset.detail)));
+  function updateSummary() {
+    document.getElementById("eventWhen").textContent=C.when(collect())||"Not recorded";
+    document.getElementById("eventRoleText").textContent=val("role")||"Not selected";
+    const has={mva:vehicles.length>0,structure:["structureType","structureArea","structureNotes"].some(val),alarm:["alarmType","alarmZone","alarmNotes"].some(val)};
+    for(const tab of typeTabs) tab.classList.toggle("has-details",has[tab.dataset.detail]);
+  }
   function save(message = "Draft saved on this device.") {
     try {
       draftId ||= crypto.randomUUID();
       localStorage.setItem(key,JSON.stringify(collect()));
-      document.getElementById("eventWhen").textContent = C.when(collect());
+      updateSummary();
       status.textContent = message;
       window.dispatchEvent(new Event("turnoutEventUpdated"));
       return true;
@@ -148,13 +164,13 @@
     if(!e.areaCode && e.pager?.alert)set("areaCode",e.pager.alert);
     if(!e.dispatchCode && e.pager?.dispatchCode)set("dispatchCode",e.pager.dispatchCode);
     restoreAgencies(e);renderVehicles();
-    document.getElementById("eventWhen").textContent=C.when(collect());
+    openType();correction.open=false;updateSummary();
   }
   function lock(value) {
     busy=value;screenshot.disabled=value;manual.disabled=value;
     Array.from(form.elements).forEach(x=>x.disabled=value);
   }
-  manual.onclick=()=>{form.hidden=false;field("number").focus();status.textContent="Enter the incident details.";};
+  manual.onclick=()=>{form.hidden=false;correction.open=true;field("number").focus();status.textContent="Enter the incident details.";window.dispatchEvent(new Event("turnoutManualOpened"));};
   screenshot.onclick=()=>{
     if(busy)return;
     if(draftId && !confirm("Start a new incident and replace the current draft?"))return;
@@ -178,7 +194,7 @@
         parsed.raw=result.text;
       }catch{warning="Screenshot saved. Unable to read the message. Enter details manually.";}
       reset({id:newId,number:parsed.event||"",date:parsed.date||"",time:String(parsed.time||"").slice(0,5),address:parsed.address||"",callType:parsed.dispatch||"",areaCode:parsed.alertAreaCode||"",dispatchFamily:parsed.incidentFamily||"",dispatchCode:parsed.dispatchCode||"",roleSource:"pager",pager:{...matchBrigades(parsed.raw,parsed),dispatchCode:parsed.dispatchCode||"",warning}});
-      refreshRole();form.hidden=false;
+      refreshRole();form.hidden=false;correction.open=!val("role")||!val("time")||!val("date");
       if(!save(warning||"Screenshot read. Check the details and response.")){
         await M.erase(M.draftKey(newId)).catch(()=>{});
         reset(previous);updateImages();return;
@@ -206,6 +222,7 @@
   function edit(e) {
     if(busy)return;
     const name=e.target.name;
+    if(name==="controlName"&&window.TurnoutSaveNotes&&!window.TurnoutSaveNotes()){status.textContent="Save your Send notes before editing the control name.";return;}
     if(name==="time"){
       const d=val("time").replace(/\D/g,"").slice(0,4);set("time",d.length>2?d.slice(0,2)+":"+d.slice(2):d);
     }
@@ -218,12 +235,14 @@
     }
     visibility();save();
   }
+  document.getElementById("controlName").addEventListener("input",edit);
+  document.getElementById("controlName").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();e.target.blur();}});
   form.addEventListener("input",e=>{if(e.target.tagName!=="SELECT"&&e.target.type!=="date")edit(e);});
   form.addEventListener("change",e=>{if(e.target.tagName==="SELECT"||e.target.type==="date")edit(e);});
   form.addEventListener("submit",e=>{
     e.preventDefault();if(busy)return;
     const issues=C.eventIssues(collect()).filter(x=>x!=="Enter an event number or address."||!(val("number")||val("address")));
-    if(issues.length){status.textContent=issues.join(" ");return;}
+    if(issues.length){if(issues.some(x=>/Primary or Support|valid time/.test(x)))correction.open=true;status.textContent=issues.join(" ");return;}
     if(save())document.querySelector('nav button[data-page="responders"]').click();
   });
   document.getElementById("clearEvent").onclick=()=>{
@@ -241,6 +260,6 @@
   }};
   const old=C.read(key,{});
   reset(old);
-  if(old.id||old.number||old.address){form.hidden=false;if(!draftId)save();const before=val("role");refreshRole();if(val("role")!==before)save();document.getElementById("eventWhen").textContent=C.when(collect());}
+  if(old.id||old.number||old.address){form.hidden=false;if(!draftId)save();const before=val("role");refreshRole();if(val("role")!==before)save();correction.open=!val("role")||!val("time")||!val("date");updateSummary();}
   updateImages();
 })();
