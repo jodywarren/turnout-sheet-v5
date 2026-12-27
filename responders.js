@@ -47,6 +47,7 @@
     try {
       reconcileOic();
       localStorage.setItem(responseKey, JSON.stringify(state));
+      window.dispatchEvent(new Event("turnoutResponseUpdated"));
       status.textContent = message;
       return true;
     } catch {
@@ -86,6 +87,7 @@
       save(notice);
     }
     ensureAttendance();
+    if (state.brigadeId !== window.TurnoutCore.homeId()) { state.brigadeId = window.TurnoutCore.homeId(); save(notice); }
     render(notice);
   }
 
@@ -170,6 +172,7 @@
         roleButton.setAttribute("aria-pressed", String(Boolean(person[key])));
         roles.append(roleButton);
       });
+      roles.append(renderOicButton(person));
       row.append(top, roles, renderMemberFlags(person));
       area.append(row);
     });
@@ -205,7 +208,7 @@
 
   function groupName(group) {
     if (group.kind === "truck") return group.truck.name;
-    return group.kind === "direct" ? "Own vehicle" : "Station";
+    return group.kind === "direct" ? "Direct" : "Station";
   }
 
   function peopleIn(group) {
@@ -363,38 +366,23 @@
         });
         row.append(label, arrival);
       }
-      row.append(renderMemberFlags(person));
+      row.append(renderOicButton(person),renderMemberFlags(person));
       area.append(row);
     });
     addMemberPicker(area, group, members, brigadeMap, paged);
     return area;
   }
 
-  function renderOic() {
-    reconcileOic();
-    const panel = element("div", undefined, "attendance-panel oic-panel");
-    const label = element("label", "Officer in charge (OIC)");
-    label.htmlFor = "officerInCharge";
-    const select = element("select");
-    select.id = "officerInCharge";
-    select.add(new Option("Select officer in charge", ""));
-    const responders = allResponders().sort((a,b) =>
-      Number(b.person.brigadeId === state.brigadeId) -
-      Number(a.person.brigadeId === state.brigadeId) ||
-      a.person.name.localeCompare(b.person.name)
-    );
-    responders.forEach(({person, group}) => {
-      select.add(new Option(person.name + " (" + groupName(group) + ")", person.memberId));
+  function renderOicButton(person) {
+    const control=button("OIC",()=>{
+      state.oicMemberId=state.oicMemberId===person.memberId?"":person.memberId;
+      const ok=save();
+      render(ok?(state.oicMemberId?person.name+" selected as OIC.":"OIC cleared."):"Unable to save OIC.");
     });
-    select.value = state.oicMemberId;
-    select.disabled = !responders.length;
-    select.addEventListener("change", () => {
-      state.oicMemberId = select.value;
-      save();
-    });
-    panel.append(label, select);
-    if (!responders.length) panel.append(element("p", "Add responding members first."));
-    return panel;
+    control.className="oic-choice";
+    control.setAttribute("aria-label","OIC: "+person.name);
+    control.setAttribute("aria-pressed",String(state.oicMemberId===person.memberId));
+    return control;
   }
 
   function distanceAttribution() {
@@ -544,21 +532,9 @@
 
     content.append(element("p", incident.number || incident.address));
 
-    const brigadeLabel = element("label", "Your brigade");
-    brigadeLabel.htmlFor = "respondingBrigade";
-    const brigadeSelect = element("select");
-    brigadeSelect.id = "respondingBrigade";
-    brigadeSelect.add(new Option("Select your brigade", ""));
-    [...brigades].sort((a,b) => a.name.localeCompare(b.name))
-      .forEach(b => brigadeSelect.add(new Option(b.name, brigadeId(b))));
-    brigadeSelect.value = state.brigadeId || "";
-    if (brigadeSelect.selectedIndex < 0) brigadeSelect.value = "";
-    brigadeSelect.addEventListener("change", () => {
-      state.brigadeId = brigadeSelect.value;
-      const ok = save();
-      render(ok ? "Draft saved on this device." : "Unable to save responders on this device.");
-    });
-    content.append(brigadeLabel, brigadeSelect);
+    content.append(element("p","Your brigade: "+(brigadeMap.get(state.brigadeId)?.name||"Not selected")));
+    if (!state.brigadeId) content.append(button("Choose brigade in Setup",()=>document.getElementById("setupButton").click()));
+    content.append(element("p","Select a driver for each appliance and one OIC beside a member."));
 
     const addLabel = element("label", "Add appliance");
     addLabel.htmlFor = "addAppliance";
@@ -696,30 +672,14 @@
 
     content.append(
       renderAdditional("direct", members, brigadeMap, paged),
-      renderAdditional("station", members, brigadeMap, paged),
-      renderOic()
+      renderAdditional("station", members, brigadeMap, paged)
     );
 
     const actions = element("div", undefined, "action-row");
     const next = button("Next: Send", () => {
-      if (!state.brigadeId) {
-        status.textContent = "Select your brigade first.";
-        brigadeSelect.focus();
-        return;
-      }
-      if (!brigadeMap.has(state.brigadeId)) {
-        status.textContent = "Select a registered brigade.";
-        brigadeSelect.focus();
-        return;
-      }
-      if (state.trucks.some(t => !["Code 1", "Code 3"].includes(t.code))) {
-        status.textContent = "Choose Code 1 or Code 3 for each appliance.";
-        return;
-      }
-      if (state.trucks.some(t => !crewOf(t).some(person => person.driver))) {
-        status.textContent = "Select a driver for each responding appliance.";
-        return;
-      }
+      if (!save()) return;
+      const issues=window.TurnoutCore.sendIssues(incident,state);
+      if(issues.length){status.textContent=issues.join(" "); status.scrollIntoView({block:"center"});return;}
       if (save()) go("send");
     });
     next.id = "nextSend";
@@ -736,7 +696,7 @@
     window.addEventListener(event, () => render())
   );
   // Refresh suggestions when the Responders tab is opened.
-  document.querySelector('nav button[data-page="responders"]')
-    .addEventListener("click", sync);
+  window.addEventListener("turnoutPageChanged",e=>{if(e.detail==="responders")sync();});
+  window.addEventListener("homeBrigadeUpdated",sync);
   sync();
 })();
