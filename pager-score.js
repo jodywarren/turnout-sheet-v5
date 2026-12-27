@@ -3,7 +3,7 @@
 // No DOM writes.
 // No app state writes.
 
-import { parsePagerBlock, mergeSceneUnits } from './pager-parse.js';
+import { parsePagerBlock, mergeSceneUnits } from './pager-parse.js?v=6500';
 
 function toUpperSafe(value) {
   return (value || '').toString().toUpperCase();
