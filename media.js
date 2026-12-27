@@ -43,16 +43,18 @@
       const figure = document.createElement("figure");
       const src = URL.createObjectURL(entry.blob);
       current.push(src);
-      const img = document.createElement("img");
-      img.src = src;
-      img.alt = kind === "pager" ? "Original pager screenshot" : "Incident photo";
-      const caption = document.createElement("figcaption");
-      caption.textContent = entry.name;
-      const link = document.createElement("a");
-      link.href = src;
-      link.download = entry.name;
-      link.textContent = "Save original";
-      figure.append(img,caption,link);
+      const img=document.createElement("img");img.src=src;img.alt=kind==="pager"?"Original pager screenshot":"Incident photo";
+      const caption=document.createElement("figcaption");caption.textContent=entry.name;
+      const link=document.createElement("a");link.href=src;link.download=entry.name;link.textContent="Save original";
+      if(kind==="pager"){
+        if(entry.crop instanceof Blob&&entry.crop.size){
+          const cropUrl=URL.createObjectURL(entry.crop);current.push(cropUrl);
+          const crop=document.createElement("img");crop.src=cropUrl;crop.alt="Cropped emergency pager message";crop.className="pager-crop";figure.append(crop);
+        }
+        const original=document.createElement("details"), summary=document.createElement("summary");
+        summary.textContent=entry.crop?"View original screenshot":"Crop unavailable · view original screenshot";
+        original.append(summary,img,caption,link);figure.append(original);
+      }else figure.append(img,caption,link);
       if(onRemove) {
         const b = document.createElement("button");
         b.type = "button";
