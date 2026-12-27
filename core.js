@@ -31,6 +31,35 @@
   const weatherOptions=["Clear","Cloudy/Overcast","Electrical storm","Fog, mist","Hail","High winds","Rain","Snow, sleet"];
   const validKm=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0;
   const controlLabel=s=>{const name=String(s||"").trim();return name?(/\bcontrol$/i.test(name)?name:name+" Control"):"";};
+  const filled = v => Boolean(String(v??"").trim());
+  const injured = r => people(r).some(p=>p.injuryReported===true);
+  const kindOf=e=>{
+    const text=[e?.dispatchFamily,e?.callType].join(" ").toUpperCase();
+    if(/\b(MVA|MVC|VEHICLE (?:ACCIDENT|COLLISION)|CAR (?:ACCIDENT|COLLISION))\b/.test(text))return "mva";
+    if(/\b(?:STRUC?\d*|STRUCTURE)\b/.test(text))return "structure";
+    if(/\b(?:ALAR\d*|ALARM)\b/.test(text))return "alarm";
+    if(/\b(NSTR|INCI)\b|G&S/.test(text))return "other";
+    return "";
+  };
+  function agencyIssues(e){
+    const out=[];
+    const active=(name)=>(e.attendance||[]).some(a=>a.status==="attended"&&a.name===name);
+    const a=e.agencies||{};
+    const require=(key,label,fields)=>{for(const [f,name] of fields)if(!filled(a[key]?.[f]))out.push(label+": "+name+" missing.");};
+    if(active("Police"))require("police","Police",[["name","name"],["number","badge / ID"],["station","station"],["phone","contact number"]]);
+    if(active("SES"))require("ses","SES",[["name","OIC name"],["station","station"],["phone","contact number"]]);
+    if(active("Council"))require("council","Council",[["area","council"],["name","contact name"],["phone","contact number"]]);
+    if(active("Ambulance Victoria")&&!e.noPatient){
+      if(!(e.patients||[]).length)out.push("AV: record patient details or no patient.");
+      (e.patients||[]).forEach((p,i)=>{for(const f of ["name","gender","age"])if(!filled(p[f]))out.push("AV patient "+(i+1)+": "+f+" missing.");});
+    }
+    return out;
+  }
+  function fillIssues(root,issues){
+    if(!root)return;
+    root.hidden=!issues.length;root.replaceChildren();
+    if(issues.length){const h=document.createElement("strong");h.textContent="Needs attention";const ul=document.createElement("ul");for(const issue of issues){const li=document.createElement("li");li.textContent=issue;ul.append(li);}root.append(h,ul);}
+  }
   function eventIssues(e) {
     const issues=[];
     if(!e?.id)return ["Start an event."];
@@ -47,14 +76,29 @@
       if(!e.controller?.agency||(e.controller.agency==="Other"&&!e.controller.agencyName))issues.push("Select who controlled the incident.");
     }
     if((e.attendance||[]).some(a=>a.status==="pending"))issues.push("Confirm or remove paged brigades and agencies.");
+    if(!["mva","structure","alarm","other"].includes(e.incidentKind))issues.push("Confirm incident type.");
+    if(e.incidentKind==="mva"){
+      if(!(e.vehicles||[]).length)issues.push("MVA: add vehicle details.");
+      (e.vehicles||[]).forEach((v,i)=>{
+        const prefix="MVA vehicle "+(i+1)+": ";
+        if(!filled(v.make)||(v.make==="Other"&&!filled(v.otherMake)))issues.push(prefix+"make missing.");
+        if(v.make!=="Unknown"&&(!(v.make==="Other"||v.model)||((v.model==="Other"||v.make==="Other")&&!filled(v.otherModel))))issues.push(prefix+"model missing.");
+        for(const [k,label] of [["rego","rego"],["state","registration state"],["driver","driver name"],["phone","driver contact"]])if(!filled(v[k]))issues.push(prefix+label+" missing.");
+      });
+    }
+    if(!filled(e.notes))issues.push("Enter event notes.");
+    issues.push(...agencyIssues(e));
     if(!["Yes","No"].includes(e.debrief))issues.push("Confirm quick debrief.");
     if(!["Yes","No"].includes(e.aar))issues.push("Confirm AAR required.");
     return issues;
   }
-  function sendIssues(e,r) {
-    const issues=eventIssues(e);
+  function responseIssues(e,r) {
+    const issues=[];
     if(!homeId()||r?.brigadeId!==homeId())issues.push("Select your brigade in Setup.");
     if(!e?.id||r?.draftId!==e.id)return [...issues,"Add responders and select the OIC."];
+    const fleet=fleetSlots(list("turnoutDemoBrigades"),list("turnoutDemoStations"),list("turnoutDemoAppliances"),r.brigadeId,r.trucks||[]);
+    for(const slot of fleet.front)if(!slot.truck&&!(r.noResponse||[]).includes(slot.fleetSlot||slot.applianceId))issues.push(slot.name+": confirm response or did not respond.");
+    if(injured(r)&&!filled(r.injuryNotes??e.injuryNotes))issues.push("Enter injury notes.");
     if(!officer(e,r))issues.push("Select OIC beside a responding member.");
     const assigned=people(r).map(p=>p.memberId).filter(Boolean);
     if(new Set(assigned).size!==assigned.length)issues.push("A member is listed more than once.");
@@ -68,6 +112,7 @@
     }
     return issues;
   }
+  function sendIssues(e,r){return [...eventIssues(e),...responseIssues(e,r)];}
   // Codes are resolved from the selected emergency block, not unrelated messages.
   function attendanceLabels(paged,brigadeId,brigades=list("turnoutDemoBrigades"),stations=list("turnoutDemoStations")){
     const own=brigades.find(b=>id(b)===brigadeId);
@@ -134,5 +179,5 @@
     if(!person)return;
     if(active)crew.forEach(p=>p[key]=p===person);else person[key]=false;
   }
-  window.TurnoutCore = {arrivalOptions,weatherOptions,validKm,controlLabel,attendanceLabels,fleetSlots,setTruckRole,read,list,id,homeId,validTime,when,title,people,officer,primaryRole,eventIssues,sendIssues};
+  window.TurnoutCore = {arrivalOptions,weatherOptions,validKm,controlLabel,attendanceLabels,fleetSlots,setTruckRole,read,list,id,homeId,validTime,when,title,people,officer,primaryRole,eventIssues,responseIssues,sendIssues,agencyIssues,kindOf,injured,fillIssues};
 })();
