@@ -46,7 +46,7 @@
   function go(page) {
     document.querySelector('nav button[data-page="' + page + '"]').click();
   }
-  function save(message = "Draft saved on this device.") {
+  function save(message = "") {
     try {
       reconcileOic();
       localStorage.setItem(responseKey, JSON.stringify(state));
@@ -109,8 +109,8 @@
   }
 
   function memberName(member) {
-    return (String(member.firstName || "") + " " +
-      String(member.lastName || "")).trim();
+    return window.TurnoutCore.capName((String(member.firstName || "") + " " +
+      String(member.lastName || "")).trim());
   }
 
   // All member controls use one row. Flags are positive observations only.
@@ -129,7 +129,7 @@
     flags.append(renderOicButton(person));return flags;
   }
   function renderCrew(truck,members,brigadeMap,paged) {
-    const area=element("div",undefined,"crew-section"),crew=crewOf(truck);
+    const area=element("div",undefined,"crew-section"),crew=crewOf(truck);area.id="crew-"+truck.id;
     if(crew.filter(p=>p.driver===true).length!==1)area.append(element("p","Select driver","driver-needed"));
     crew.forEach(person=>{
       const row=element("div",undefined,"crew-row");
@@ -209,7 +209,7 @@
     if(truck&&peopleIn(group).length>=5)return;
     const picker=element("div",undefined,"member-picker inline-picker");
     const search=element("input");search.id=truck?"crew-search-"+truck.id:"attendance-search-"+group.kind;
-    search.type="search";search.autocomplete="off";search.placeholder=truck?"Add crew · type name":"Add member · type name";
+    search.type="search";search.autocapitalize="words";search.autocomplete="off";search.placeholder=truck?"Add crew · type name":"Add member · type name";
     search.setAttribute("aria-label",truck?"Add crew to "+truck.name:"Add "+groupName(group)+" member");
     const results=element("div",undefined,"crew-results");results.hidden=true;
     picker.append(search,results);area.append(picker);
@@ -270,7 +270,7 @@
       const ok=save();
       render(ok?(state.oicMemberId?person.name+" selected as OIC.":"OIC cleared."):"Unable to save OIC.");
     });
-    control.className="oic-choice";
+    control.className="oic-choice";control.id="oic-"+person.memberId;
     control.setAttribute("aria-label","OIC: "+person.name);
     control.setAttribute("aria-pressed",String(state.oicMemberId===person.memberId));
     return control;
@@ -442,7 +442,7 @@
     function inactiveCard(slot){
       const key=slot.fleetSlot||slot.applianceId;
       const acknowledged=state.noResponse.includes(key);
-      const card=element("article",undefined,"truck-card "+(acknowledged?"not-responding-truck confirmed":"inactive-truck"));
+      const card=element("article",undefined,"truck-card "+(acknowledged?"not-responding-truck confirmed":"inactive-truck"));card.id="fleet-"+key;
       const row=element("div",undefined,"inactive-code-row");
       row.append(element("strong",shortTruck(slot.name)+(acknowledged?" · Did not respond":"")));
       if(acknowledged){
@@ -456,7 +456,7 @@
     function renderTruck(truck,displayName=truck.name){
       const card=element("article",undefined,"truck-card active-truck");
       const header=element("div",undefined,"truck-title "+(truck.code?"confirmed":"attention"));
-      const codeEditor=element("div",undefined,"truck-code-edit");codeEditor.hidden=true;
+      const codeEditor=element("div",undefined,"truck-code-edit");codeEditor.id="code-"+truck.id;codeEditor.hidden=true;
       const title=element("strong",shortTruck(displayName)+(truck.code?" - "+truck.code:" - Select code"));
       const change=button("✎",()=>{codeEditor.hidden=!codeEditor.hidden;});change.setAttribute("aria-label","Change response code for "+displayName);
       header.append(title,change);
@@ -496,7 +496,7 @@
       }
       choiceRow("Delays","delay",["No","Yes"],"No");
       if(truck.delay==="Yes"){
-        const input=element("input");input.placeholder="Reason for delay";input.value=truck.delayNotes||"";input.setAttribute("aria-label","Reason for delay");input.addEventListener("input",()=>{truck.delayNotes=input.value;save();});details.append(input);
+        const input=element("input");input.id="delay-"+truck.id;input.placeholder="Reason for delay";input.value=truck.delayNotes||"";input.setAttribute("aria-label","Reason for delay");input.addEventListener("input",()=>{truck.delayNotes=input.value;save();});details.append(input);
       }
       choiceRow("4WD","fourWD",["Not used","Used"],"Not used");
       const ba=crewOf(truck).filter(p=>p.baUsed===true).length;
