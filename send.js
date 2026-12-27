@@ -65,10 +65,11 @@
     // Patient information is retained in the local draft for authorised reporting.
     // Do not include patient identifiers in ordinary SMS or copied turnout reports.
     if(attended.includes("Ambulance Victoria"))details.push(incident.noPatient?"AV: No patient / not applicable":"AV: "+array(incident.patients).length+" patient record(s) held locally");
-    for(const [i,v] of (incident.incidentKind==="mva"?array(incident.vehicles):[]).entries()){
+    if(incident.incidentKind==="mva"&&incident.vehicleMode==="none")details.push("MVA: No vehicle details required");
+    for(const [i,v] of (incident.incidentKind==="mva"&&incident.vehicleMode!=="none"?array(incident.vehicles):[]).entries()){
       const vehicle=[v.make==="Other"?v.otherMake:v.make,v.model==="Other"||v.make==="Other"?v.otherModel:v.model,v.rego,v.state].filter(Boolean).join(" ");
       const driver=[text(v.driver),text(v.phone)].filter(Boolean).join(" ");
-      if(vehicle||driver)details.push("MVA "+(i+1)+": "+[vehicle,driver?"Driver: "+driver:""].filter(Boolean).join(" | "));
+      if(vehicle||driver)details.push("MVA "+(i+1)+": "+[vehicle,driver?"Driver: "+driver:"",text(v.occupants)?"Other occupants: "+text(v.occupants):""].filter(Boolean).join(" | "));
     }
     const structure=[incident.structureType,incident.structureArea,incident.structureNotes].map(text).filter(Boolean);
     if(incident.incidentKind==="structure"&&structure.length)details.push("Structure: "+structure.join(" | "));
@@ -99,7 +100,7 @@
     const controller=incident.controller||{};
     const summary=[];
     if(officer)brigadeResponse.push("OIC: "+officer.name+(officer.phone?" "+officer.phone:""));
-    if(controller.agency)brigadeResponse.push("Incident controlled by "+[controller.agency==="Other"?controller.agencyName||"Other":controller.agency,controller.name,controller.station,controller.number].filter(Boolean).join(", "));
+    if(controller.agency)brigadeResponse.push("Incident controlled by "+(controller.agency==="Police"?"Police":[controller.agency==="Other"?controller.agencyName||"Other":controller.agency,controller.name,controller.station,controller.number].filter(Boolean).join(", ")));
     section("Brigade response",brigadeResponse);
     if(C.injured(current)&&text(current.injuryNotes??incident.injuryNotes))summary.push("Injury notes: "+text(current.injuryNotes??incident.injuryNotes));
     if(text(incident.notes))summary.push("Event notes: "+text(incident.notes));
@@ -154,7 +155,7 @@
     return "";
   }
   function memberName(member) {
-    return [text(member.firstName), text(member.lastName)].filter(Boolean).join(" ");
+    return C.capName([text(member.firstName), text(member.lastName)].filter(Boolean).join(" "));
   }
   // The pilot recipient rules are Captain + attending officers. Phone numbers
   // come exclusively from the local member registry.
@@ -197,6 +198,17 @@
     const number = normaliseMobile(mobile);
     return number && report ? "sms:" + number + "?body=" + encodeURIComponent(report) : "";
   }
+  function copyForSms(report){
+    // Initiate the clipboard write on the original tap. The phone's SMS body is
+    // also populated independently; copying is a fallback if the app ignores it.
+    try {
+      if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(report).then(()=>true,()=>false);
+    }catch{}
+    try{
+      const t=element("textarea");t.value=report;t.style.position="fixed";t.style.left="-9999px";
+      document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();return Promise.resolve(ok);
+    }catch{return Promise.resolve(false);}
+  }
   function openSms(expected, manual, draftId, expectedReport){
     const incident=read("turnoutDemoIncident",null);
     const {report}=currentReport();
@@ -204,39 +216,43 @@
     const recipient=manual?{name:"other brigade",mobile:normaliseMobile(expected.mobile)}:[recipients.primary,...recipients.others].filter(Boolean).find(r=>r.id===expected.id);
     if(C.sendIssues(incident,read("turnoutDemoResponse",null)).length||incident?.id!==draftId||!report||report!==expectedReport||
        !recipient?.mobile||recipient.mobile!==expected.mobile||(!manual&&recipient.name!==expected.name)){
-      render();status.textContent="Report or recipient changed. Review before opening SMS.";return;
+      render();status.textContent="Report or recipient changed. Review before sending.";return;
     }
-    if(!window.confirm("Open SMS to "+recipient.name+" ("+recipient.mobile+")?\n\nTest details only. Check recipient and message before sending."))return;
     try{
       const uri=smsUri(recipient.mobile,report);if(!uri)throw Error("Invalid SMS details");
-      status.textContent="SMS draft requested. Check Messages and press Send there. Nothing sent automatically.";
+      const copied=copyForSms(report);
+      status.textContent="Opening SMS…";
+      // Launch synchronously on the tap, not after an asynchronous operation.
+      // This keeps the browser's user activation for external app handover.
       window.location.href=uri;
-    }catch{status.textContent="Unable to open SMS. Copy report into your phone's Messages app.";}
+      copied.then(ok=>{status.textContent=ok?"Report copied. If SMS is blank, paste it.":"If the SMS is blank, return and use Copy report.";});
+    }catch{status.textContent="Unable to open SMS. Use Copy report and your phone's Messages app.";}
   }
   function smsPanel(report,draftId,blocked){
-    const {primary,others,primaryMessage}=currentRecipients();
+    const {primary,others}=currentRecipients();
     const panel=element("div",undefined,"sms-panel");
-    panel.append(element("h3","Send turnout report"));
-    const label=element("label","Officer / Captain");const select=element("select");select.id="smsMember";label.htmlFor=select.id;
-    const placeholder=element("option","Select recipient");placeholder.value="";select.append(placeholder);
+    const label=element("label","Send to");const select=element("select");select.id="smsMember";label.htmlFor=select.id;
+    const placeholder=element("option","Select recipient");placeholder.value="";placeholder.disabled=true;placeholder.hidden=true;select.append(placeholder);
     const recipients=[primary,...others].filter(Boolean);
-    if(!primary){const o=element("option","Captain · number not configured");o.value="";o.disabled=true;select.append(o);}
     for(const recipient of recipients){
-      const option=element("option",recipient.name+(recipient.id===primary?.id?" (Captain)":recipient.isOic?" (OIC)":"")+(recipient.mobile?"":" · no mobile"));
+      const option=element("option",recipient.name+(recipient.id===primary?.id?" (Captain)":recipient.isOic?" (OIC)":"")+(recipient.mobile?" · "+recipient.mobile:" · no mobile"));
       option.value=recipient.id;option.disabled=!recipient.mobile;select.append(option);
     }
-    const send=button("Open SMS",()=>{const r=recipients.find(r=>r.id===select.value);if(r)openSms(r,false,draftId,report);});
-    send.disabled=true;
-    select.addEventListener("change",()=>{send.disabled=blocked||!recipients.find(r=>r.id===select.value)?.mobile;});
-    panel.append(label,select,send);
-    if(primaryMessage)panel.append(element("p",primaryMessage,"sms-note"));
-    const manual=element("details",undefined,"compact-details");manual.append(element("summary","Other brigade · enter phone number"));
-    const input=element("input");input.type="tel";input.placeholder="04XX XXX XXX";input.setAttribute("aria-label","Other brigade mobile number");input.autocomplete="off";
-    const sendManual=button("Open SMS to this number",()=>{const mobile=normaliseMobile(input.value);if(mobile)openSms({mobile},true,draftId,report);});sendManual.disabled=true;
-    input.addEventListener("input",()=>{sendManual.disabled=blocked||!normaliseMobile(input.value);});
-    manual.append(input,sendManual);panel.append(manual);
-    if(blocked)panel.append(element("p","Complete the red items above to enable SMS.","sms-note"));
-    panel.append(element("p","SMS opens a draft in Messages. You must press Send. If the message text does not appear, copy the report and paste it. Test only.","sms-note"));
+    const other=element("option","Other brigade / number");other.value="__manual__";select.append(other);
+    const input=element("input");input.type="tel";input.inputMode="tel";input.placeholder="04XX XXX XXX";input.setAttribute("aria-label","Other brigade mobile number");input.autocomplete="off";input.hidden=true;
+    const send=button("Send SMS",()=>{
+      if(select.value==="__manual__"){const mobile=normaliseMobile(input.value);if(mobile)openSms({mobile},true,draftId,report);}
+      else {const r=recipients.find(r=>r.id===select.value);if(r)openSms(r,false,draftId,report);}
+    });
+    function update(){
+      input.hidden=select.value!=="__manual__";
+      const valid=input.hidden?recipients.some(r=>r.id===select.value&&r.mobile):Boolean(normaliseMobile(input.value));
+      send.disabled=blocked||!valid;
+      send.classList.toggle("confirmed",!send.disabled);send.classList.toggle("attention",send.disabled);
+    }
+    select.value=primary?.mobile?primary.id:others.find(r=>r.isOic&&r.mobile)?.id||"";
+    select.addEventListener("change",update);input.addEventListener("input",update);
+    panel.append(label,select,input,send);update();
     return panel;
   }
   // Saved turnouts are read-only report snapshots, separate from the active draft.
@@ -279,6 +295,7 @@
       brigade: text(brigade?.name),
       report,
       warnings: warnings.slice(),
+      oic: C.officer(incident,current)?{name:C.officer(incident,current).name,phone:C.officer(incident,current).phone}:null,
       patients: incident?.attendance?.some(a=>a.name==="Ambulance Victoria"&&a.status==="attended")&&!incident.noPatient?array(incident.patients).map(p=>({name:text(p.name),gender:text(p.gender),age:text(p.age)})):[],
       savedAt: now
     };
@@ -449,7 +466,7 @@
     status.textContent = "";
     const {report,warnings} = currentReport();
     if (!report) {
-      content.append(element("p","Start an event first."), button("Back to Event", () => go("event")), button("Saved turnouts", openArchive));
+      content.append(button("Add pager screenshot",()=>go("event")));
       return;
     }
     const incident=read("turnoutDemoIncident",null), response=read("turnoutDemoResponse",null);
@@ -457,11 +474,13 @@
     if(mandatory.length){
       const missing=element("div",undefined,"missing-report");
       missing.append(element("strong","Missing information"));
-      const list=element("ul");mandatory.forEach(x=>list.append(element("li",x)));missing.append(list);
-      const buttons=element("div",undefined,"review-actions");
-      buttons.append(button("Back to Event",()=>go("event")),button("Back to Responders",()=>go("responders")));
+      const buttons=element("div",undefined,"missing-links");
+      for(const issue of C.issueDetails(incident,response)){
+        const b=button(issue.message+" ›",()=>window.TurnoutGoToIssue(issue));b.className="missing-link";
+        b.setAttribute("aria-label",issue.message+" Go to "+issue.page);buttons.append(b);
+      }
       missing.append(buttons);content.append(missing);
-    }else content.append(element("p","Report ready to review.","report-ready"));
+    }else content.append(element("p","Report ready ✓","report-ready"));
     const notes=element("textarea");
     notes.id="sendEventNotes";notes.value=incident.notes||"";
     const noteLabel=element("label","Event notes");noteLabel.htmlFor=notes.id;
@@ -480,8 +499,8 @@
     const draftId = read("turnoutDemoIncident", null)?.id;
     const saveFeedback = element("p");
     saveFeedback.setAttribute("role","status");
-    actions.append(button("Copy report", () => copyReport(report, preview)),
-      button("Save turnout", () => saveCurrent(draftId, report, saveFeedback)),saveFeedback);
+    actions.append(button("Save turnout", () => saveCurrent(draftId, report, saveFeedback)),
+      button("Copy report", () => copyReport(report, preview)),saveFeedback);
     const sms=smsPanel(report,draftId,Boolean(mandatory.length));
     for(const b of actions.querySelectorAll("button"))b.disabled=Boolean(mandatory.length);
     content.append(preview);
@@ -490,8 +509,7 @@
       incident.patients.forEach(p=>patientPanel.append(element("p",[p.name,p.gender,p.age].map(shown).join(" · "))));
       content.append(patientPanel);
     }
-    content.append(actions,sms);
-    content.append(button("Saved turnouts",openArchive),button("Back to Responders",()=>go("responders")));
+    content.append(sms,actions);
     function dirty(){
       saveNotes.disabled=false;actions.hidden=true;sms.hidden=true;
       status.textContent="Update notes before copying or sending.";
