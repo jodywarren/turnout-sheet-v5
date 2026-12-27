@@ -41,76 +41,68 @@
   function validRole(value) { return ["Primary","Support"].includes(value); }
   function validStatus(value) { return ["Unknown","Notified","Notified and attended"].includes(value); }
 
-  function buildReport(incident, response, brigades) {
-    if (!incident?.id || !(text(incident.number) || text(incident.address))) {
-      return {report:"",warnings:[]};
-    }
-    // Never attach people from a previous incident.
-    const current = response?.draftId === incident.id ? response : {};
-    const trucks = array(current.trucks);
-    const direct = array(current.otherResponders?.direct);
-    const station = array(current.otherResponders?.station);
-    const people = [...trucks.flatMap(t => array(t.crew)), ...direct, ...station];
-    const brigadeMap = new Map(array(brigades).map(b => [b.id || b.code, b.name]));
-    const own = text(brigadeMap.get(current.brigadeId));
-    const officer = people.find(p => p.memberId && p.memberId === current.oicMemberId);
-    const warnings = [];
-    if (!text(incident.number)) warnings.push("Event number not recorded.");
-    if (!text(incident.address)) warnings.push("Incident address not recorded.");
-    if (dateLabel(incident.date) === "Not recorded") warnings.push("Incident date not recorded.");
-    if (timeLabel(incident.time) === "Not recorded") warnings.push("Pager time not recorded.");
-    if (!text(incident.callType)) warnings.push("Call type not recorded.");
-    if (!validRole(incident.role)) warnings.push("Select Primary or Support.");
-    if (!own) warnings.push("Select your brigade.");
-    if (!officer) warnings.push("Officer in charge not recorded.");
-    if (!people.length) warnings.push("No responding members recorded.");
-    if (!trucks.length) warnings.push("No appliances recorded. Check if this is correct.");
-    const ids = people.map(p => p.memberId).filter(Boolean);
-    if (new Set(ids).size !== ids.length) warnings.push("A member is listed more than once.");
-    trucks.forEach(t => {
-      const name = shown(t.name);
-      if (!validCode(t.code)) warnings.push(name + ": response code not recorded.");
-      if (kmLabel(t) === "Distance not recorded") warnings.push(name + ": distance not recorded.");
-      if (array(t.crew).filter(p => p.driver === true).length !== 1) warnings.push(name + ": check driver selection.");
-      if (array(t.crew).filter(p => p.crewLeader === true).length > 1) warnings.push(name + ": check CL selection.");
-    });
-
-    const confirmedOfficer=C.officer(incident,current);
-    const lines = [text(incident.controlName)?"Control: "+text(incident.controlName):"",C.title(incident)||"Turnout Sheet",text(incident.address),C.when(incident),text(incident.number),validRole(incident.role)?incident.role:"",text(incident.weather)?"Weather: "+text(incident.weather):"",officer?"OIC: "+officer.name+(confirmedOfficer?.phone?" "+confirmedOfficer.phone:""):""].filter(Boolean);
-    const addSection=(heading,items)=>{if(items.length)lines.push("",heading,...items);};
-    function shortMember(p) {
-      const flags=[p.baUsed?"BA":"",p.injuryReported?"Injured":""].filter(Boolean);
-      return shown(p.name)+(flags.length?" ("+flags.join(", ")+")":"");
-    }
-    trucks.forEach(t=>{
-      const crew=array(t.crew);
-      const details=[validCode(t.code)&&t.code!==incident.dispatchCode?t.code:"",kmLabel(t)==="Distance not recorded"?"":kmLabel(t)].filter(Boolean);
-      addSection(shown(t.name)+(details.length?" | "+details.join(" | "):""),crew.slice().sort((a,b)=>Number(Boolean(b.driver))-Number(Boolean(a.driver))||Number(Boolean(b.crewLeader))-Number(Boolean(a.crewLeader))).map(p=>(p.driver?"Driver: ":p.crewLeader?"CL: ":"")+shortMember(p)+(p.driver&&p.crewLeader?" (CL)":"")));
-    });
-    addSection("Direct",direct.map(p=>shortMember(p)+(p.arrival?" | "+p.arrival:"")));
-    addSection("Station",station.map(shortMember));
-    if(text(incident.injuryNotes))lines.push("","Injury notes:",text(incident.injuryNotes));
+  function buildReport(incident,response,brigades){
+    if(!incident?.id)return {report:"",warnings:[]};
+    const current=response?.draftId===incident.id?response:{};
+    const trucks=array(current.trucks),direct=array(current.otherResponders?.direct),station=array(current.otherResponders?.station);
+    const officer=C.officer(incident,current);
+    const warnings=C.sendIssues(incident,response);
+    const lines=[C.controlLabel(incident.controlName)||"Turnout Sheet",C.title(incident)||"Incident",text(incident.address),C.when(incident),text(incident.number),validRole(incident.role)?incident.role:""].filter(Boolean);
+    const section=(heading,items)=>{const list=items.filter(Boolean);if(list.length)lines.push("",heading,...list);};
+    const details=[];
+    const brigadeResponse=[];
+    if(incident.role==="Primary"&&incident.weather)details.push("Weather - "+incident.weather);
+    if(incident.firstOnScene)brigadeResponse.push("First on scene: "+incident.firstOnScene+(incident.firstOnScene==="CFA"&&incident.firstCfaDetail?" ("+incident.firstCfaDetail+")":""));
+    const attended=array(incident.attendance).filter(a=>a.status==="attended").map(a=>a.name);
+    if(attended.length)details.push("Other brigades / agencies: "+attended.join(", "));
     const agencies=incident.agencies||{};
     for(const [key,label] of [["police","Police"],["ambulance","AV"],["frv","FRV"],["ses","SES"],["other",text(agencies.other?.name)]]){
-      const a=agencies[key];
-      if(!label||!a||(!validStatus(a.status)&&key!=="other"))continue;
+      const a=agencies[key];if(!label||!a||!validStatus(a.status))continue;
       const info=[key==="other"?text(a.contactName):text(a.name),text(a.station),text(a.number)?(key==="police"?"Badge ":"ID ")+text(a.number):"",text(a.phone)].filter(Boolean);
-      lines.push("",label+": "+(info.length?info.join(", ")+(a.status==="Notified"?" (Notified)":""):a.status||"Not recorded"));
+      if(info.length||a.status==="Notified")details.push(label+": "+(info.length?info.join(", ")+(a.status==="Notified"?" (Notified)":""):a.status));
+      else if(a.status==="Notified and attended"&&!attended.some(n=>n.toUpperCase()===label.toUpperCase()||(key==="ambulance"&&/ambulance/i.test(n))))details.push(label+": Attended");
     }
-    const controller=incident.controller||{};
-    if(text(controller.agency)&&controller.agency!=="Unknown"){
-      lines.push("","Incident controller: "+[controller.agency==="Other"?controller.agencyName||"Other":controller.agency,controller.name,controller.station,controller.number].filter(Boolean).join(", "));
-    }
-    array(incident.vehicles).forEach((v,i)=>{
-      const details=[v.make==="Other"?v.otherMake:v.make,v.model==="Other"||v.make==="Other"?v.otherModel:v.model,v.rego,v.state].filter(Boolean).join(" ");
+    for(const [i,v] of array(incident.vehicles).entries()){
+      const vehicle=[v.make==="Other"?v.otherMake:v.make,v.model==="Other"||v.make==="Other"?v.otherModel:v.model,v.rego,v.state].filter(Boolean).join(" ");
       const driver=[text(v.driver),text(v.phone)].filter(Boolean).join(" ");
-      if(details||driver) lines.push("","Vehicle "+(i+1)+": "+details,...(driver?["Driver: "+driver]:[]));
-    });
+      if(vehicle||driver)details.push("MVA "+(i+1)+": "+[vehicle,driver?"Driver: "+driver:""].filter(Boolean).join(" | "));
+    }
     const structure=[incident.structureType,incident.structureArea,incident.structureNotes].map(text).filter(Boolean);
-    if(structure.length)lines.push("","Structure: "+structure.join(" | "));
+    if(structure.length)details.push("Structure: "+structure.join(" | "));
     const alarm=[incident.alarmType,incident.alarmZone,incident.alarmNotes].map(text).filter(Boolean);
-    if(alarm.length)lines.push("","Alarm: "+alarm.join(" | "));
-    if(text(incident.notes))lines.push("","Event notes: "+text(incident.notes));
+    if(alarm.length)details.push("Alarm: "+alarm.join(" | "));
+    section("Further incident details",details);
+    function shortMember(p,truck=false){
+      const roles=[truck&&p.driver?"Driver":"",p.crewLeader?"CL":""].filter(Boolean);
+      const flags=[p.baUsed?"BA":"",p.injuryReported?"Injured":""].filter(Boolean);
+      return (roles.length?roles.join(" / ")+": ":"")+shown(p.name)+(flags.length?" ("+flags.join(", ")+")":"");
+    }
+    const applianceLines=[];
+    for(const t of trucks){
+      const crew=array(t.crew),ba=crew.filter(p=>p.baUsed===true).length;
+      const baSets=Number.isInteger(t.baSets)&&t.baSets>=0?t.baSets:ba;
+      const info=[validCode(t.code)?t.code:"Code missing",kmLabel(t),t.cancelled?"Cancelled en route":"",t.delay==="Yes"?"Delay: "+(t.delayNotes||"Not recorded"):"No delay",t.fourWD==="Used"?"4WD used":"4WD not used","BA sets: "+baSets].filter(Boolean);
+      applianceLines.push(shown(t.name)+" | "+info.join(" | "));
+    }
+    section("Appliances",applianceLines);
+    const peopleLines=[];
+    for(const t of trucks){
+      if(peopleLines.length)peopleLines.push("");
+      peopleLines.push(shown(t.name),...array(t.crew).slice().sort((a,b)=>Number(Boolean(b.driver))-Number(Boolean(a.driver))||Number(Boolean(b.crewLeader))-Number(Boolean(a.crewLeader))).map(p=>shortMember(p,true)));
+    }
+    if(direct.length)peopleLines.push("","Direct",...direct.map(p=>shortMember(p)));
+    if(station.length)peopleLines.push("","Station",...station.map(p=>shown(p.name)));
+    section("People",peopleLines.filter((x,i)=>x||i>0));
+    const controller=incident.controller||{};
+    const summary=[];
+    if(officer)brigadeResponse.push("OIC: "+officer.name+(officer.phone?" "+officer.phone:""));
+    if(controller.agency)brigadeResponse.push("Incident controlled by "+[controller.agency==="Other"?controller.agencyName||"Other":controller.agency,controller.name,controller.station,controller.number].filter(Boolean).join(", "));
+    section("Brigade response",brigadeResponse);
+    if(text(incident.injuryNotes))summary.push("Injury notes: "+text(incident.injuryNotes));
+    if(text(incident.notes))summary.push("Event notes: "+text(incident.notes));
+    if(incident.debrief==="Yes")summary.push("Quick debrief held");else if(incident.debrief==="No")summary.push("Quick debrief not held");
+    if(incident.aar==="Yes")summary.push("AAR required");else if(incident.aar==="No")summary.push("AAR not required");
+    section("Incident summary",summary);
     return {report:lines.join("\n"),warnings};
   }
 
@@ -338,7 +330,7 @@
     try {
       const record=makeSavedRecord(incident,response,brigades,report,warnings,new Date().toISOString());
       const items=await M.read(M.draftKey(expectedDraft));
-      const signature=JSON.stringify(items.map(x=>x.id));
+      const signature=JSON.stringify(items.map(x=>[x.id,x.crop?.size||0]));
       const records=loadSaved(), index=records.findIndex(r=>sameRecord(r,record)), old=records[index];
       if(old&&old.report===report&&JSON.stringify(old.warnings)===JSON.stringify(warnings)&&(old.mediaSignature||"[]")===signature){
         feedback.textContent="This version is already saved.";return;
@@ -348,7 +340,7 @@
       record.mediaSignature=signature;
       if(read("turnoutDemoIncident",null)?.id!==expectedDraft||currentReport().report!==report||
          C.sendIssues(read("turnoutDemoIncident"),read("turnoutDemoResponse")).length||
-         JSON.stringify((await M.read(M.draftKey(expectedDraft))).map(x=>x.id))!==signature){
+         JSON.stringify((await M.read(M.draftKey(expectedDraft))).map(x=>[x.id,x.crop?.size||0]))!==signature){
         throw Error("Draft changed while saving.");
       }
       // Merge with the latest archive so another saved turnout is not lost.
@@ -480,9 +472,13 @@
     const incident=read("turnoutDemoIncident",null), response=read("turnoutDemoResponse",null);
     const mandatory=C.sendIssues(incident,response);
     if(mandatory.length){
-      content.append(element("p",mandatory.join(" ")),button("Back to Responders",()=>go("responders")));
-      return;
-    }
+      const missing=element("div",undefined,"missing-report");
+      missing.append(element("strong","Missing information"));
+      const list=element("ul");mandatory.forEach(x=>list.append(element("li",x)));missing.append(list);
+      const buttons=element("div",undefined,"review-actions");
+      buttons.append(button("Back to Event",()=>go("event")),button("Back to Responders",()=>go("responders")));
+      missing.append(buttons);content.append(missing);
+    }else content.append(element("p","Report ready to review.","report-ready"));
     const notes=element("textarea"), injuries=element("textarea");
     notes.id="sendEventNotes";notes.value=incident.notes||"";
     injuries.id="sendInjuryNotes";injuries.value=incident.injuryNotes||"";
@@ -493,16 +489,8 @@
       else status.textContent="Notes updated.";
     });
     saveNotes.disabled=true;
-    content.append(noteLabel,notes,injuryLabel,injuries,saveNotes);
-    // Missing data is highlighted, never filled with a guess.
-    if (warnings.length) {
-      const details = element("details", undefined, "report-checks");
-      const summary = element("summary", "Review " + warnings.length + (warnings.length === 1 ? " item" : " items"));
-      const list = element("ul");
-      warnings.forEach(w => list.append(element("li",w)));
-      details.append(summary,list);
-      content.append(details);
-    }
+    const notePanel=element("details",undefined,"compact-details note-tab");
+    notePanel.append(element("summary","Edit notes"),noteLabel,notes,injuryLabel,injuries,saveNotes);content.append(notePanel);
     const preview = element("pre", report, "report-preview");
     preview.id = "reportPreview";
     preview.tabIndex = 0;
@@ -514,7 +502,9 @@
     actions.append(button("Copy report", () => copyReport(report, preview)),
       button("Save turnout", () => saveCurrent(draftId, report, saveFeedback)),saveFeedback);
     const sms=smsPanel(report,draftId);
-    content.append(preview,actions,sms,button("Saved turnouts",openArchive),button("Back to Responders",()=>go("responders")));
+    content.append(preview);
+    if(!mandatory.length)content.append(actions,sms);
+    content.append(button("Saved turnouts",openArchive),button("Back to Responders",()=>go("responders")));
     function dirty(){
       saveNotes.disabled=false;actions.hidden=true;sms.hidden=true;
       status.textContent="Update notes before copying or sending.";
