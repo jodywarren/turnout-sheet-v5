@@ -10,7 +10,7 @@
 
   function refresh() {
     const installed = mode.matches || navigator.standalone === true;
-    help.hidden = installed;
+    help.hidden = false;
     button.hidden = installed || !prompt;
     offline.hidden = navigator.onLine !== false;
   }
