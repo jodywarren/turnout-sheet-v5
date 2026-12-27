@@ -50,6 +50,7 @@
     try {
       reconcileOic();
       localStorage.setItem(responseKey, JSON.stringify(state));
+      window.TurnoutCore.fillIssues(document.getElementById("responseMissing"),window.TurnoutCore.responseIssues(incident,state));
       window.dispatchEvent(new Event("turnoutResponseUpdated"));
       status.textContent = message;
       return true;
@@ -91,7 +92,9 @@
       save(notice);
     }
     ensureAttendance();
-    if (state.brigadeId !== window.TurnoutCore.homeId()) { state.brigadeId = window.TurnoutCore.homeId(); save(notice); }
+    if(!Array.isArray(state.noResponse))state.noResponse=[];
+    if(typeof state.injuryNotes!=="string")state.injuryNotes=incident.injuryNotes||"";
+    if (state.brigadeId !== window.TurnoutCore.homeId()) { state.brigadeId = window.TurnoutCore.homeId(); state.noResponse=[]; save(notice); }
     render(notice);
   }
 
@@ -119,7 +122,7 @@
     }
     for(const [label,key,cls]of [["BA","baUsed","ba-flag"],["Injured","injuryReported","injury-flag"]]){
       const b=button(label,()=>{const previous=person[key];person[key]=previous!==true;
-        if(save(person.name+": "+label+(person[key]?" selected.":" cleared."))){if(truck&&key==="baUsed")render();else b.setAttribute("aria-pressed",String(person[key]));}
+        if(save(person.name+": "+label+(person[key]?" selected.":" cleared."))){if(key==="injuryReported"||truck&&key==="baUsed")render();else b.setAttribute("aria-pressed",String(person[key]));}
         else if(previous===undefined)delete person[key];else person[key]=previous;});
       b.className=cls;b.setAttribute("aria-label",label+" for "+person.name);b.setAttribute("aria-pressed",String(person[key]===true));flags.append(b);
     }
@@ -311,7 +314,7 @@
         return;
       }
       if (!window.TurnoutDistance?.isConfigured()) {
-        distanceNotes.set(truck.id, "Configure the restricted map test key in Setup, or enter km manually.");
+        distanceNotes.set(truck.id, "Map service is not configured by the administrator. Enter km manually.");
         render();
         return;
       }
@@ -432,14 +435,22 @@
     function activate(slot,code){
       if(!state.brigadeId){status.textContent="Select your brigade in Setup.";return;}
       if(state.trucks.some(t=>t.applianceId===slot.applianceId||t.fleetSlot&&t.fleetSlot===slot.fleetSlot))return;
+      state.noResponse=state.noResponse.filter(k=>k!==(slot.fleetSlot||slot.applianceId));
       state.trucks.push({id:crypto.randomUUID(),applianceId:slot.applianceId,fleetSlot:slot.fleetSlot||"",name:slot.name,stationId:slot.stationId||"",brigadeId:slot.brigadeId||state.brigadeId,code,km:"",crew:[],delay:"No",fourWD:"Not used",cancelled:false});
       const ok=save();render(ok?"Appliance added.":"Unable to save responders.");
     }
     function inactiveCard(slot){
-      const card=element("article",undefined,"truck-card inactive-truck");
+      const key=slot.fleetSlot||slot.applianceId;
+      const acknowledged=state.noResponse.includes(key);
+      const card=element("article",undefined,"truck-card "+(acknowledged?"not-responding-truck confirmed":"inactive-truck"));
       const row=element("div",undefined,"inactive-code-row");
-      row.append(element("strong",shortTruck(slot.name)));
-      for(const code of ["Code 1","Code 3"]){const b=button(code,()=>activate(slot,code));b.setAttribute("aria-label",shortTruck(slot.name)+" "+code);row.append(b);}
+      row.append(element("strong",shortTruck(slot.name)+(acknowledged?" · Did not respond":"")));
+      if(acknowledged){
+        const b=button("🔒",()=>{state.noResponse=state.noResponse.filter(k=>k!==key);save();render();});b.setAttribute("aria-label","Change "+shortTruck(slot.name)+" response");row.append(b);
+      }else{
+        for(const code of ["Code 1","Code 3"]){const b=button(code,()=>activate(slot,code));b.setAttribute("aria-label",shortTruck(slot.name)+" "+code);row.append(b);}
+        const no=button("Did not respond",()=>{state.noResponse.push(key);save();render();});no.className="no-response-choice";card.append(row,no);content.append(card);return;
+      }
       card.append(row);content.append(card);
     }
     function renderTruck(truck,displayName=truck.name){
@@ -452,9 +463,9 @@
       for(const code of ["Code 1","Code 3"]){
         const b=button(code,()=>{truck.code=code;save();render();});b.setAttribute("aria-pressed",String(truck.code===code));codeEditor.append(b);
       }
-      codeEditor.append(button("Remove appliance",()=>{
+      codeEditor.append(button("Did not respond",()=>{
         if(!confirm("Remove "+truck.name+" and its crew from this turnout?"))return;
-        state.trucks=state.trucks.filter(t=>t.id!==truck.id);distanceJobs.delete(truck.id);distanceResults.delete(truck.id);distanceNotes.delete(truck.id);
+        state.trucks=state.trucks.filter(t=>t.id!==truck.id);const key=truck.fleetSlot||truck.applianceId;if(!state.noResponse.includes(key))state.noResponse.push(key);distanceJobs.delete(truck.id);distanceResults.delete(truck.id);distanceNotes.delete(truck.id);
         save();render("Appliance removed.");
       }));
       if(!truck.code)codeEditor.hidden=false;
@@ -471,7 +482,7 @@
         const tools=fields.querySelector?.(".distance-tools");if(tools)tools.replaceWith(renderDistanceTools(truck));save();
       }
       km.addEventListener("input",updateKm);km.addEventListener("change",()=>{km.value=truck.km;});
-      kmWrap.append(label,km);fields.append(kmWrap);
+      kmWrap.append(label,km);fields.append(kmWrap,renderDistanceTools(truck));
       const details=element("details",undefined,"response-details compact-details");details.open=openResponseDetails.has(truck.id);
       details.addEventListener("toggle",()=>{if(details.open)openResponseDetails.add(truck.id);else openResponseDetails.delete(truck.id);});
       const detailTitle=element("summary",truck.cancelled?"Appliance details · Cancelled en route":"Appliance details");details.append(detailTitle);
@@ -492,7 +503,7 @@
       const baRow=element("div",undefined,"ba-sets");const baLabel=element("label","BA sets used");baLabel.htmlFor="ba-"+truck.id;
       const count=element("input");count.type="number";count.id=baLabel.htmlFor;count.min="0";count.step="1";count.inputMode="numeric";count.value=truck.baSets??String(ba);
       count.addEventListener("input",()=>{const n=count.valueAsNumber;if(Number.isInteger(n)&&n>=0)truck.baSets=n;else delete truck.baSets;save();});
-      baRow.append(baLabel,count,button("Use crew count",()=>{delete truck.baSets;save();render();}));details.append(baRow,element("p",ba+" BA users selected in crew.","crew-count"),renderDistanceTools(truck));
+      baRow.append(baLabel,count,button("Use crew count",()=>{delete truck.baSets;save();render();}));details.append(baRow,element("p",ba+" BA users selected in crew.","crew-count"));
       fields.append(details);card.append(header,codeEditor,fields);content.append(card);
     }
     if(!fleet.front.length&&!state.trucks.length)content.append(element("p","No home appliances registered. Set them up in Administration."));
@@ -502,6 +513,15 @@
     state.trucks.filter(t=>!printed.has(t.id)).forEach(t=>renderTruck(t));
     content.append(renderAdditional("direct",members,brigadeMap,paged),renderAdditional("station",members,brigadeMap,paged));
 
+    if(window.TurnoutCore.injured(state)){
+      const panel=element("div",undefined,"injury-notes "+(state.injuryNotes.trim()?"confirmed":"attention"));
+      const label=element("label","Injury notes · required");label.htmlFor="responseInjuryNotes";
+      const field=element("textarea");field.id=label.htmlFor;field.value=state.injuryNotes;field.placeholder="Who was injured, what happened, action taken";
+      field.addEventListener("input",()=>{state.injuryNotes=field.value;panel.classList.toggle("confirmed",!!field.value.trim());panel.classList.toggle("attention",!field.value.trim());save();});
+      panel.append(label,field);content.append(panel);
+    }
+    const missing=element("div",undefined,"missing-report");missing.id="responseMissing";content.append(missing);
+    window.TurnoutCore.fillIssues(missing,window.TurnoutCore.responseIssues(incident,state));
     const actions = element("div", undefined, "action-row");
     const next=button("Next: Send",()=>{if(save())go("send");});
     next.id = "nextSend";
