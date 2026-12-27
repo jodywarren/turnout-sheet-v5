@@ -6,9 +6,8 @@ function showPage(pageName) {
   const e = C.read("turnoutDemoIncident"), r = C.read("turnoutDemoResponse");
   let issues = [];
   if (pageName !== "event") {
-    if (window.TurnoutEvent?.busy()) { pageName = "event"; issues = ["Wait until the screenshot or photos finish saving."]; }
-    else if ((issues = C.eventIssues(e)).length) pageName = "event";
-    else if (pageName === "send" && (issues = C.sendIssues(e,r)).length) pageName = "responders";
+    if(window.TurnoutEvent?.busy()){pageName="event";issues=["Wait until the screenshot or photos finish saving."];}
+    else if(!e?.id){pageName="event";issues=["Start an event first."];}
   }
   pages.forEach(page => page.hidden = page.id !== pageName);
   tabs.forEach(tab => {
@@ -19,7 +18,7 @@ function showPage(pageName) {
   window.scrollTo(0,0);
   window.dispatchEvent(new CustomEvent("turnoutPageChanged",{detail:pageName}));
   if (issues.length) {
-    if(pageName === "event") { document.getElementById("eventForm").hidden = false; if(issues.some(x=>/Primary or Support|valid time/.test(x))) document.getElementById("eventCorrections").open=true; refreshHeader(); }
+    if(pageName === "event" && e?.id) refreshHeader();
     document.getElementById(pageName === "event" ? "eventStatus" : "responderStatus").textContent = issues.join(" ");
   }
 }
@@ -53,8 +52,15 @@ function refreshHeader() {
   const incident = document.getElementById("incidentHeader");
   const shown = Boolean(e?.id || !document.getElementById("eventForm").hidden);
   incident.hidden = !shown;
-  const input = document.getElementById("controlName");
-  if(document.activeElement !== input && input.value !== (e?.controlName || "")) input.value = e?.controlName || "";
+  const input=document.getElementById("controlName"), locked=e?.controlLocked===true&&Boolean(e?.controlName);
+  if(document.activeElement!==input&&input.value!==(e?.controlName||""))input.value=e?.controlName||"";
+  incident.classList.toggle("confirmed",locked);
+  document.getElementById("controlLabel").hidden=locked;
+  input.hidden=locked;input.readOnly=locked;
+  document.getElementById("confirmControl").hidden=locked;
+  document.getElementById("unlockControl").hidden=!locked;
+  const display=document.getElementById("controlDisplay");
+  display.hidden=!locked;display.textContent=locked?C.controlLabel(e.controlName):"";
   const o = C.officer(e,r);
   const h = document.getElementById("oicHeader"), name=document.getElementById("oicName"), phone=document.getElementById("oicPhone");
   name.textContent = o ? "OIC: "+o.name : "OIC: Not selected";
@@ -62,6 +68,7 @@ function refreshHeader() {
   phone.textContent = o?.phone || "";
   if(o?.phone) phone.href = "tel:"+o.phone.replace(/[^+0-9]/g,""); else phone.removeAttribute("href");
   h.hidden = !shown;
+  h.classList.toggle("confirmed",Boolean(o));
 }
 ["turnoutManualOpened","turnoutEventUpdated","turnoutResponseUpdated","membersUpdated","brigadesUpdated","homeBrigadeUpdated"].forEach(ev=>window.addEventListener(ev,refreshHeader));
 window.addEventListener("brigadesUpdated",()=>{refreshHome();window.dispatchEvent(new Event("homeBrigadeUpdated"));});
