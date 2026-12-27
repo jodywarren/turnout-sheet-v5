@@ -131,3 +131,30 @@ footer {
   font-size: 12px;
   opacity: 0.7;
 }
+
+/* Persistent incident and officer details */
+.topbar { position: sticky; top: 0; z-index: 20; background: var(--surface); }
+.topbar nav { position: static; }
+.incident-banner, .oic-banner { background:#182832; color:white; padding: 4px 12px 8px; font-size:.95rem; overflow-wrap:anywhere; }
+.incident-banner { font-weight:bold; }
+.oic-banner { background:#244b39; padding:8px 12px; }
+.event-datetime { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.event-datetime p { min-width:0; }
+#eventWhen { font-weight:bold; margin-top:0; }
+.local-images figure { margin:12px 0; }
+.local-images img { display:block; max-width:100%; max-height:65vh; object-fit:contain; border-radius:6px; }
+.local-images figcaption { font-size:.85rem; overflow-wrap:anywhere; margin:6px 0; }
+.local-images a { color:inherit; }
+.event-extra, .vehicle-card { border:1px solid var(--border); border-radius:8px; padding:12px; margin:12px 0; }
+#event .event-extra button { background:var(--surface); color:var(--text); }
+#send textarea { display:block; width:100%; min-height:82px; font:inherit; color:inherit; background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:10px; }
+#send label { display:block; font-weight:bold; margin:12px 0 6px; }
+#responders .oic-choice[aria-pressed="true"] { background:#246b42; color:white; border-color:#246b42; }
+button:disabled { opacity:.55; cursor:not-allowed; }
+#eventStatus, #responderStatus { scroll-margin-top: 200px; }
+@media(max-width:420px) { header { gap:5px; padding:10px; } header h1 { font-size:18px; } header button { padding:10px 8px; font-size:.9rem; } .incident-banner,.oic-banner { font-size:.87rem; } }
+#responders .crew-roles { flex-wrap:wrap; }
+#responders .crew-roles button { padding:10px 6px; }
+#responders .oic-choice { min-height:44px; }
+#administration { max-height:85vh; overflow-y:auto; }
+#closeAdministration { width:100%; }
