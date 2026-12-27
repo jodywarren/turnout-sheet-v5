@@ -288,7 +288,7 @@
       background: #246b42; color: white; border-color: #246b42;
     }
   </style>
-  <link rel="stylesheet" href="styles.css?v=6530">
+  <link rel="stylesheet" href="styles.css?v=6540">
 </head>
 
 <body>
@@ -300,9 +300,9 @@
   <div class="topbar">
     <div id="incidentHeader" class="incident-banner" hidden>
       <label id="controlLabel" for="controlName">Control</label>
-      <input id="controlName" name="controlName" form="eventForm" type="text" placeholder="Enter control name" autocomplete="off">
+      <input autocapitalize="words" data-name-input id="controlName" name="controlName" form="eventForm" type="text" placeholder="Enter control name" autocomplete="off">
       <button id="confirmControl" type="button" aria-label="Confirm control name">✓</button>
-      <strong id="controlDisplay" hidden></strong><button id="unlockControl" type="button" aria-label="Unlock control name" hidden>🔒</button>
+      <strong id="controlDisplay" hidden></strong><span id="controlRole" aria-label="Brigade response" hidden></span><button id="unlockControl" type="button" aria-label="Unlock control name" hidden>🔒</button>
     </div>
     <div id="oicHeader" class="oic-banner" hidden><span id="oicName"></span><a id="oicPhone" hidden></a></div>
   <nav>
@@ -312,62 +312,36 @@
   </nav>
   </div>
 
-  <p id="offlineNotice" role="status" hidden>Offline: use manual entry. Screenshot reading and map distances may need internet. SMS requires mobile service.</p>
+  <p id="offlineNotice" role="status" hidden>Offline: screenshot reading and map distances may need internet. SMS requires mobile service.</p>
   <main>
     <section id="event">
-      <h2>Event</h2>
       <button id="addPagerScreenshot" type="button">Add pager screenshot</button>
-      <button id="manualEvent" type="button">Enter manually</button>
-      <button id="openSavedTurnouts" type="button">Saved turnouts</button>
 
       <p id="eventStatus" role="status"></p>
       <div id="pagerImages" class="local-images"></div>
-      <button id="rereadPager" type="button" hidden>Re-read screenshot</button>
       <form id="eventForm" hidden>
-        <div id="pagerSummary" class="pager-role"><strong id="eventRoleText"></strong></div>
-        <div id="manualPagerFields" hidden>
-        <p>
-          <label for="eventNumber">Event number</label>
-          <input id="eventNumber" name="number" type="text" placeholder="F2609...">
-        </p>
-        
-        <p>
-          <label for="eventAddress">Incident address</label>
-          <input id="eventAddress" name="address" type="text" placeholder="Street and suburb">
-        </p>
-        <p>
-          <label for="eventCallType">Call type</label>
-          <input id="eventCallType" name="callType" type="text" placeholder="e.g. Car accident">
-        </p>
-        <div class="manual-pager-fields">
-          <div class="event-datetime">
-            <p><label for="eventTime">Time paged</label><input id="eventTime" name="time" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"></p>
-            <p><label for="eventDate">Date</label><input id="eventDate" name="date" type="date"></p>
-          </div>
-          <p><label for="areaCode">Primary pager area</label><input id="areaCode" name="areaCode" placeholder="e.g. CONN1" autocomplete="off"></p>
-          <div class="event-datetime">
-            <p><label for="dispatchFamily">Call category</label><select id="dispatchFamily" name="dispatchFamily"><option value="">Select category</option><option value="STRU">Structure fire (STRU)</option><option value="NSTR">Non-structure fire (NSTR)</option><option value="G&S">Grass and scrub (G&amp;S)</option><option value="ALAR">Alarm (ALAR)</option><option value="RESC">Rescue (RESC)</option><option value="INCI">Other incident (INCI)</option></select></p>
-            <p><label for="dispatchCode">Paged response</label><select id="dispatchCode" name="dispatchCode"><option value="">Not recorded</option><option>Code 1</option><option>Code 3</option></select></p>
-          </div>
-          <p><label for="eventRole">Our brigade's response</label><select id="eventRole" name="role">
-            <option value="">Select response</option><option value="Primary">Primary</option><option value="Support">Support</option>
-          </select></p>
-        </div>
-        </div>
+        <input type="hidden" id="eventNumber" name="number">
+        <input type="hidden" id="eventAddress" name="address">
+        <input type="hidden" id="eventCallType" name="callType">
+        <input type="hidden" id="eventTime" name="time">
+        <input type="hidden" id="eventDate" name="date">
+        <input type="hidden" id="areaCode" name="areaCode">
+        <input type="hidden" id="dispatchFamily" name="dispatchFamily">
+        <input type="hidden" id="dispatchCode" name="dispatchCode">
+        <input type="hidden" id="eventRole" name="role">
         <div id="firstOnSceneBlock">
           <select id="firstOnScene" name="firstOnScene" class="state-select" aria-label="Who arrived on scene first?">
             <option value="">First on scene?</option>
-            <option>Ambulance</option><option>CFA</option><option>DELWP</option><option>FRV</option><option>NSW FS</option><option>Police</option><option>SES</option><option>SA FS</option><option>Undetermined</option>
+            <option>Ambulance</option><option>CFA</option><option>DELWP</option><option>FRV</option><option>Police</option><option>SES</option><option>Undetermined</option>
           </select>
           <select id="firstCfaDetail" name="firstCfaDetail" class="state-select optional-select" aria-label="CFA first on scene details" hidden><option value="">CFA appliance / member (optional)</option></select>
         </div>
         <select id="controllerAgency" name="controllerAgency" class="state-select" aria-label="Incident controlled by">
-          <option value="">Incident controlled by?</option><option value="CFA">CFA</option><option value="Police">Police</option><option value="Ambulance Victoria">Ambulance Victoria</option><option value="FRV">FRV</option><option value="DELWP">DELWP</option><option value="NSW FS">NSW FS</option><option value="SES">SES</option><option value="SA FS">SA FS</option><option value="Other">Other</option><option value="Unknown">Unknown</option>
+          <option value="">Incident controlled by?</option><option value="CFA">CFA</option><option value="Police">Police</option><option value="Ambulance Victoria">Ambulance Victoria</option><option value="FRV">FRV</option><option value="DELWP">DELWP</option><option value="SES">SES</option><option value="Other">Other</option><option value="Unknown">Unknown</option>
         </select>
         <details id="controllerDetails" class="compact-details" hidden><summary>Controller contact (optional)</summary>
-          <div id="controllerOtherDetails" hidden><p><label for="controllerAgencyName">Agency name</label><input id="controllerAgencyName" name="controllerAgencyName"></p></div>
-          <p><label for="controllerName">Name</label><input id="controllerName" name="controllerName"></p>
-          <div id="controllerPoliceDetails" hidden><p><label for="controllerNumber">Badge / ID</label><input id="controllerNumber" name="controllerNumber"></p><p><label for="controllerStation">Station</label><input id="controllerStation" name="controllerStation"></p></div>
+          <div id="controllerOtherDetails" hidden><p><label for="controllerAgencyName">Agency name</label><input autocapitalize="words" data-name-input id="controllerAgencyName" name="controllerAgencyName"></p></div>
+          <p><label for="controllerName">Name</label><input autocapitalize="words" data-name-input id="controllerName" name="controllerName"></p>
         </details>
         <div id="weatherBlock">
           <select id="eventWeather" name="weather" aria-label="Weather" class="state-select">
@@ -384,7 +358,13 @@
           </div>
           <div id="incidentTypeLocked" class="confirm-choice confirmed" hidden><strong id="incidentTypeName"></strong><button type="button" id="unlockIncidentType" class="unlock-choice" aria-label="Change incident type">🔒</button></div>
         </div>
-        <div id="mvaPanel" class="event-extra incident-type-panel" hidden><h3>MVA / vehicles</h3><p>Enter the details you have. Use Unknown if unavailable.</p><p id="policeMvaPrompt" class="attention prompt" hidden>Ask Police for driver names, phone numbers and vehicle registration details.</p><div id="vehicleList"></div><button id="addVehicle" type="button">Add vehicle</button></div>
+        <div id="mvaDecision" class="mva-decision" hidden>
+          <button id="mvaEnterDetails" type="button">Vehicle / occupant details</button>
+          <button id="mvaNoDetails" type="button">No vehicle details required</button>
+        </div>
+        <div id="mvaPanel" class="event-extra incident-type-panel" hidden>
+          <div id="vehicleList"></div><button id="addVehicle" type="button">Add vehicle</button>
+        </div>
         <div id="structurePanel" class="event-extra incident-type-panel" hidden>
           <h3>Structure details</h3>
           <p><label for="structureType">Property type</label><select id="structureType" name="structureType"><option value="">Select type</option><option>Residential</option><option>Commercial</option><option>Industrial</option><option>Farm building</option><option>Other</option><option>Unknown</option></select></p>
@@ -413,12 +393,12 @@
               <div class="inline-add"><input id="addAgencyName" type="text" placeholder="Brigade code / other agency" aria-label="Add brigade or agency"><button id="addAgency" type="button" aria-label="Add agency">+</button></div>
             </div>
           </details>
-<input type="hidden" id="policeStatus" name="policeStatus"><details id="policeAttendanceDetails" class="compact-details agency-contact" hidden><summary>Police details</summary><div class="agency-fields"><p id="policeContactPrompt" class="prompt" hidden>For this MVA, request driver and vehicle details from Police.</p><p><label for="policeName">Name</label><input id="policeName" name="policeName" type="text"></p><p><label for="policeNumber">Badge / ID</label><input id="policeNumber" name="policeNumber" type="text"></p><p><label for="policeStation">Station / base</label><input id="policeStation" name="policeStation" type="text"></p><p><label for="policePhone">Contact number</label><input id="policePhone" name="policePhone" type="tel"></p></div></details>
-<input type="hidden" id="ambulanceStatus" name="ambulanceStatus"><details id="ambulanceAttendanceDetails" class="compact-details agency-contact" hidden><summary>Ambulance Victoria details</summary><div class="agency-fields"><h4>Patient details</h4><label class="no-patient"><input type="checkbox" id="noPatient"> No patient / not applicable</label><div id="patientList"></div><button id="addPatient" type="button">Add patient</button><details class="compact-details"><summary>AV contact (optional)</summary><p><label for="ambulanceName">Paramedic name (if available)</label><input id="ambulanceName" name="ambulanceName" type="text"></p><p><label for="ambulanceNumber">ID (if available)</label><input id="ambulanceNumber" name="ambulanceNumber" type="text"></p><p><label for="ambulanceStation">Station / base (if available)</label><input id="ambulanceStation" name="ambulanceStation" type="text"></p><p><label for="ambulancePhone">Agency contact (if available)</label><input id="ambulancePhone" name="ambulancePhone" type="tel"></p></details></div></details>
-<input type="hidden" id="sesStatus" name="sesStatus"><details id="sesAttendanceDetails" class="compact-details agency-contact" hidden><summary>SES details</summary><div class="agency-fields"><p><label for="sesName">SES OIC name</label><input id="sesName" name="sesName" type="text"></p><p><label for="sesStation">Station / base</label><input id="sesStation" name="sesStation" type="text"></p><p><label for="sesPhone">Contact number</label><input id="sesPhone" name="sesPhone" type="tel"></p></div></details>
-<input type="hidden" id="councilStatus" name="councilStatus"><details id="councilAttendanceDetails" class="compact-details agency-contact" hidden><summary>Council details</summary><div class="agency-fields"><p><label for="councilArea">Council</label><select id="councilArea" name="councilArea"><option value="">Select council</option><option>Surf Coast Shire</option><option>City of Greater Geelong</option></select></p><p><label for="councilName">Contact name</label><input id="councilName" name="councilName" type="text"></p><p><label for="councilPhone">Contact number</label><input id="councilPhone" name="councilPhone" type="tel"></p></div></details>
-<input type="hidden" id="frvStatus" name="frvStatus"><details id="frvAttendanceDetails" class="compact-details agency-contact" hidden><summary>FRV details</summary><div class="agency-fields"><p><label for="frvName">Contact name (optional)</label><input id="frvName" name="frvName" type="text"></p><p><label for="frvStation">Station / base (optional)</label><input id="frvStation" name="frvStation" type="text"></p><p><label for="frvPhone">Contact number (optional)</label><input id="frvPhone" name="frvPhone" type="tel"></p></div></details>
-<input type="hidden" id="otherStatus" name="otherStatus"><details id="otherAttendanceDetails" class="compact-details agency-contact" hidden><summary>Other agency details</summary><div class="agency-fields"><input id="otherAgencyName" name="otherAgencyName" type="hidden"><p><label for="otherContactName">Contact name</label><input id="otherContactName" name="otherContactName" type="text"></p><p><label for="otherNumber">ID (if applicable)</label><input id="otherNumber" name="otherNumber" type="text"></p><p><label for="otherStation">Station / base</label><input id="otherStation" name="otherStation" type="text"></p><p><label for="otherPhone">Contact number</label><input id="otherPhone" name="otherPhone" type="tel"></p></div></details>
+<input type="hidden" id="policeStatus" name="policeStatus"><details id="policeAttendanceDetails" class="compact-details agency-contact" hidden><summary>Police contact</summary><div class="agency-fields"><p id="policeContactPrompt" class="prompt" hidden>Ask Police for driver and vehicle details.</p><p><label for="policeName">Officer name</label><input autocapitalize="words" data-name-input id="policeName" name="policeName" type="text"></p><p><label for="policeNumber">Badge / ID</label><input inputmode="numeric" id="policeNumber" name="policeNumber" type="text"></p><p><label for="policeStation">Station / base</label><input autocapitalize="words" data-name-input id="policeStation" name="policeStation" type="text"></p><p><label for="policePhone">Contact number</label><input id="policePhone" name="policePhone" type="tel" inputmode="tel"></p></div></details>
+<input type="hidden" id="ambulanceStatus" name="ambulanceStatus"><details id="ambulanceAttendanceDetails" class="compact-details agency-contact" hidden><summary>Ambulance Victoria details</summary><div class="agency-fields"><h4>Patient details</h4><label class="no-patient"><input type="checkbox" id="noPatient"> No patient / not applicable</label><div id="patientList"></div><button id="addPatient" type="button">Add patient</button><details class="compact-details"><summary>AV contact (optional)</summary><p><label for="ambulanceName">Paramedic name (if available)</label><input autocapitalize="words" data-name-input id="ambulanceName" name="ambulanceName" type="text"></p><p><label for="ambulanceNumber">ID (if available)</label><input inputmode="numeric" id="ambulanceNumber" name="ambulanceNumber" type="text"></p><p><label for="ambulanceStation">Station / base (if available)</label><input autocapitalize="words" data-name-input id="ambulanceStation" name="ambulanceStation" type="text"></p><p><label for="ambulancePhone">Agency contact (if available)</label><input id="ambulancePhone" name="ambulancePhone" type="tel" inputmode="tel"></p></details></div></details>
+<input type="hidden" id="sesStatus" name="sesStatus"><details id="sesAttendanceDetails" class="compact-details agency-contact" hidden><summary>SES details</summary><div class="agency-fields"><p><label for="sesName">SES OIC name</label><input autocapitalize="words" data-name-input id="sesName" name="sesName" type="text"></p><p><label for="sesStation">Station / base</label><input autocapitalize="words" data-name-input id="sesStation" name="sesStation" type="text"></p><p><label for="sesPhone">Contact number</label><input id="sesPhone" name="sesPhone" type="tel" inputmode="tel"></p></div></details>
+<input type="hidden" id="councilStatus" name="councilStatus"><details id="councilAttendanceDetails" class="compact-details agency-contact" hidden><summary>Council details</summary><div class="agency-fields"><p><label for="councilArea">Council</label><select id="councilArea" name="councilArea"><option value="">Select council</option><option>Surf Coast Shire</option><option>City of Greater Geelong</option></select></p><p><label for="councilName">Contact name</label><input autocapitalize="words" data-name-input id="councilName" name="councilName" type="text"></p><p><label for="councilPhone">Contact number</label><input id="councilPhone" name="councilPhone" type="tel" inputmode="tel"></p></div></details>
+<input type="hidden" id="frvStatus" name="frvStatus"><details id="frvAttendanceDetails" class="compact-details agency-contact" hidden><summary>FRV details</summary><div class="agency-fields"><p><label for="frvName">Contact name (optional)</label><input autocapitalize="words" data-name-input id="frvName" name="frvName" type="text"></p><p><label for="frvStation">Station / base (optional)</label><input autocapitalize="words" data-name-input id="frvStation" name="frvStation" type="text"></p><p><label for="frvPhone">Contact number (optional)</label><input id="frvPhone" name="frvPhone" type="tel" inputmode="tel"></p></div></details>
+<input type="hidden" id="otherStatus" name="otherStatus"><details id="otherAttendanceDetails" class="compact-details agency-contact" hidden><summary>Other agency details</summary><div class="agency-fields"><input id="otherAgencyName" name="otherAgencyName" type="hidden"><p><label for="otherContactName">Contact name</label><input autocapitalize="words" data-name-input id="otherContactName" name="otherContactName" type="text"></p><p><label for="otherNumber">ID (if applicable)</label><input inputmode="numeric" id="otherNumber" name="otherNumber" type="text"></p><p><label for="otherStation">Station / base</label><input autocapitalize="words" data-name-input id="otherStation" name="otherStation" type="text"></p><p><label for="otherPhone">Contact number</label><input id="otherPhone" name="otherPhone" type="tel" inputmode="tel"></p></div></details>
         </div>
         <details id="eventNotesPanel" class="compact-details note-tab attention"><summary id="eventNotesLabel">Event notes</summary><textarea id="eventNotes" name="notes" aria-label="Event notes" placeholder="What happened and what the crew did"></textarea></details>
         <input type="hidden" name="injuryNotes" id="injuryNotes">
@@ -439,6 +419,7 @@
     <section id="send" hidden>
       <h2>Send</h2>
       <div id="sendContent"></div>
+      <button id="openSavedTurnouts" type="button">Saved turnouts</button>
       <p id="sendStatus" role="status"></p>
     </section>
   </main>
@@ -481,7 +462,7 @@
         <form id="setupForm">
           <p>
             <label for="brigadeName">Brigade name</label>
-            <input id="brigadeName" type="text" placeholder="Brigade name" required>
+            <input autocapitalize="words" data-name-input id="brigadeName" type="text" placeholder="Brigade name" required>
           </p>
           <p>
             <label for="brigadeCode">Pager abbreviation</label>
@@ -503,11 +484,11 @@
         <form id="memberForm">
           <p>
             <label for="memberFirstName">First name</label>
-            <input id="memberFirstName" type="text" required>
+            <input autocapitalize="words" data-name-input id="memberFirstName" type="text" required>
           </p>
           <p>
             <label for="memberLastName">Surname</label>
-            <input id="memberLastName" type="text" required>
+            <input autocapitalize="words" data-name-input id="memberLastName" type="text" required>
           </p>
           <p>
             <label for="memberBrigade">Brigade</label>
@@ -515,7 +496,7 @@
           </p>
           <p>
             <label for="memberPhone">Mobile number</label>
-            <input id="memberPhone" type="tel" placeholder="04XX XXX XXX">
+            <input id="memberPhone" type="tel" inputmode="tel" placeholder="04XX XXX XXX">
           </p>
           <button type="submit" disabled>Save member</button>
         </form>
@@ -531,7 +512,7 @@
         <form id="stationForm">
           <p>
             <label for="stationName">Station name</label>
-            <input id="stationName" type="text" required>
+            <input autocapitalize="words" data-name-input id="stationName" type="text" required>
           </p>
           <p>
             <label for="stationBrigade">Brigade</label>
@@ -559,7 +540,7 @@
         <form id="applianceForm">
           <p>
             <label for="applianceName">Appliance name</label>
-            <input id="applianceName" type="text" placeholder="e.g. CONN T1" required>
+            <input autocapitalize="words" data-name-input id="applianceName" type="text" placeholder="e.g. CONN T1" required>
           </p>
           <p>
             <label for="applianceStation">Home station</label>
@@ -593,20 +574,20 @@
     <button id="closeAdministration" type="button">Back to setup</button>
   </dialog>
 
-  <footer>Version 6.5.3</footer>
+  <footer>Version 6.5.4</footer>
 
-  <script src="core.js?v=6530"></script>
-  <script src="media.js?v=6530"></script>
+  <script src="core.js?v=6540"></script>
+  <script src="media.js?v=6540"></script>
   <script src="vehicles.js?v=6500"></script>
-  <script src="app.js?v=6530"></script>
+  <script src="app.js?v=6540"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
-  <script src="event.js?v=6530"></script>
-  <script src="distance.js?v=6530"></script>
-  <script src="responders.js?v=6530"></script>
-  <script src="send.js?v=6530"></script>
+  <script src="event.js?v=6540"></script>
+  <script src="distance.js?v=6540"></script>
+  <script src="responders.js?v=6540"></script>
+  <script src="send.js?v=6540"></script>
   <script src="install.js?v=6500"></script>
 </body>
 </html>
