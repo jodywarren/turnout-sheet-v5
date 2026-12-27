@@ -1,7 +1,9 @@
 // One-way road-distance prototype. No map requests on page load.
-// A restricted Geoapify test key is entered locally, never shipped in source.
+// Central browser test configuration. Only an origin-restricted public browser key belongs here.
+// Do not put a private or unrestricted key in a public repository.
 (() => {
   "use strict";
+  const SITE_TEST_KEY = ""; // Administrator configures once after the test key is restricted.
   const keyName = "turnoutDemoDistanceKey";
   const form = document.getElementById("distanceSetupForm");
   const input = document.getElementById("distanceApiKey");
@@ -9,11 +11,14 @@
   const clear = document.getElementById("clearDistanceKey");
 
   function getKey() {
+    if(validKey(SITE_TEST_KEY))return SITE_TEST_KEY;
     try { return sessionStorage.getItem(keyName) || ""; }
     catch { return ""; }
   }
   function validKey(value) { return /^[A-Za-z0-9_-]{12,128}$/.test(value); }
   function refresh() {
+    form.hidden=validKey(SITE_TEST_KEY);
+    if(validKey(SITE_TEST_KEY)){status.textContent="Centrally configured map test service.";return;}
     status.textContent = getKey()
       ? "Test key configured for this browser session."
       : "No test key configured.";
@@ -56,7 +61,7 @@
         throw Error("Map service unavailable. Enter the distance manually.");
       }
       if (!response.ok) {
-        if ([401,403].includes(response.status)) throw Error("Check the restricted map test key in Setup.");
+        if ([401,403].includes(response.status)) throw Error("Check the centrally configured map test key.");
         if (response.status === 429) throw Error("Map request limit reached. Enter the distance manually.");
         throw Error("Map service unavailable. Enter the distance manually.");
       }
@@ -103,7 +108,7 @@
 
   async function roadKm(station, eventAddress) {
     const key = getKey();
-    if (!validKey(key)) throw Error("Set up the map test key first.");
+    if (!validKey(key)) throw Error("Set up the map test key centrally first.");
     const origin = String(station || "").trim(), destination = String(eventAddress || "").trim();
     if (!origin || !destination) throw Error("Enter the station and event addresses first.");
     const [a,b] = await Promise.all([locate(origin, key, "Station"), locate(destination, key, "Event")]);
