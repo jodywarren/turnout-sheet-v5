@@ -16,7 +16,7 @@
   const people = r => [...(r?.trucks || []).flatMap(t => t.crew || []), ...(r?.otherResponders?.direct || []), ...(r?.otherResponders?.station || [])];
   const officer = (e,r,members = list("turnoutDemoMembers")) => {
     if (!e?.id || r?.draftId !== e.id) return null;
-    const p = people(r).find(p => p.memberId && p.memberId === r.oicMemberId);
+    const p = [...(r?.trucks || []).flatMap(t => t.crew || []), ...(r?.otherResponders?.direct || [])].find(p => p.memberId && p.memberId === r.oicMemberId);
     return p ? {...p, phone: String(members.find(m => m.id === p.memberId)?.phone || "").trim()} : null;
   };
   function primaryRole(area, brigadeId) {
@@ -24,28 +24,66 @@
     const b = list("turnoutDemoBrigades").find(b => id(b) === brigadeId);
     if (!b || !/^[A-Z]{4}\d{1,2}$/.test(a)) return "";
     const aliases = [b.code, ...list("turnoutDemoStations").filter(s => s.brigadeId === brigadeId).map(s => s.pager)].filter(Boolean).map(x => x.toUpperCase());
+    if(aliases.includes("CONN"))aliases.push("MTDU");
     return aliases.some(x => a === x || (a.startsWith(x) && /^\d{1,2}$/.test(a.slice(x.length)))) ? "Primary" : "Support";
   }
+  const arrivalOptions=["Ambulance","CFA","DELWP","FRV","NSW FS","Police","SES","SA FS","Undetermined"];
+  const weatherOptions=["Clear","Cloudy/Overcast","Electrical storm","Fog, mist","Hail","High winds","Rain","Snow, sleet"];
+  const validKm=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0;
+  const controlLabel=s=>{const name=String(s||"").trim();return name?(/\bcontrol$/i.test(name)?name:name+" Control"):"";};
   function eventIssues(e) {
-    const issues = [];
-    if (!e?.id || !(e.number || e.address)) issues.push("Enter an event number or address.");
-    if (!["Primary","Support"].includes(e?.role)) issues.push("Select Primary or Support.");
-    if (e?.time && !validTime(e.time)) issues.push("Enter a valid time, e.g. 15:27.");
+    const issues=[];
+    if(!e?.id)return ["Start an event."];
+    if(!e.number)issues.push("Event number missing.");
+    if(!e.address)issues.push("Incident address missing.");
+    if(!e.date||!/^\d{4}-\d{2}-\d{2}$/.test(e.date))issues.push("Date missing.");
+    if(!validTime(e.time))issues.push("Time paged missing or invalid.");
+    if(!e.callType&&!e.dispatchFamily)issues.push("Call type missing.");
+    if(!["Primary","Support"].includes(e.role))issues.push("Primary or Support not selected.");
+    if(!e.controlName?.trim()||e.controlLocked!==true)issues.push("Confirm control name.");
+    if(e.role==="Primary"){
+      if(!weatherOptions.includes(e.weather))issues.push("Select weather.");
+      if(!arrivalOptions.includes(e.firstOnScene))issues.push("Select who arrived first.");
+      if(!e.controller?.agency||(e.controller.agency==="Other"&&!e.controller.agencyName))issues.push("Select who controlled the incident.");
+    }
+    if((e.attendance||[]).some(a=>a.status==="pending"))issues.push("Confirm or remove paged brigades and agencies.");
+    if(!["Yes","No"].includes(e.debrief))issues.push("Confirm quick debrief.");
+    if(!["Yes","No"].includes(e.aar))issues.push("Confirm AAR required.");
     return issues;
   }
   function sendIssues(e,r) {
-    const issues = eventIssues(e);
-    if (!homeId() || r?.brigadeId !== homeId()) issues.push("Select your brigade in Setup.");
-    if (!e?.id || r?.draftId !== e.id) return [...issues,"Add responders and select the OIC."];
-    if (!officer(e,r)) issues.push("Select OIC beside a responding member.");
-    const assigned = people(r).map(p=>p.memberId).filter(Boolean);
-    if(new Set(assigned).size!==assigned.length)issues.push("A member is listed more than once. Keep each member in one responder group.");
-    for (const t of r.trucks || []) {
-      if (!["Code 1","Code 3"].includes(t.code)) issues.push(t.name + ": select Code 1 or Code 3.");
-      if ((t.crew || []).filter(p => p.driver === true).length !== 1) issues.push(t.name + ": select one driver.");
-      if ((t.crew || []).filter(p => p.crewLeader === true).length > 1) issues.push(t.name + ": select only one CL.");
+    const issues=eventIssues(e);
+    if(!homeId()||r?.brigadeId!==homeId())issues.push("Select your brigade in Setup.");
+    if(!e?.id||r?.draftId!==e.id)return [...issues,"Add responders and select the OIC."];
+    if(!officer(e,r))issues.push("Select OIC beside a responding member.");
+    const assigned=people(r).map(p=>p.memberId).filter(Boolean);
+    if(new Set(assigned).size!==assigned.length)issues.push("A member is listed more than once.");
+    for(const t of r.trucks||[]){
+      if(!["Code 1","Code 3"].includes(t.code))issues.push(t.name+": select Code 1 or Code 3.");
+      if(!validKm(t.km))issues.push(t.name+": enter one-way kilometres.");
+      if((t.crew||[]).length>5)issues.push(t.name+": maximum five crew.");
+      if((t.crew||[]).filter(p=>p.driver===true).length!==1)issues.push(t.name+": select one driver.");
+      if((t.crew||[]).filter(p=>p.crewLeader===true).length>1)issues.push(t.name+": select only one CL.");
+      if(t.delay==="Yes"&&!String(t.delayNotes||"").trim())issues.push(t.name+": enter delay reason.");
     }
     return issues;
+  }
+  // Codes are resolved from the selected emergency block, not unrelated messages.
+  function attendanceLabels(paged,brigadeId,brigades=list("turnoutDemoBrigades"),stations=list("turnoutDemoStations")){
+    const own=brigades.find(b=>id(b)===brigadeId);
+    const ownCodes=new Set([own?.code].filter(Boolean).map(v=>String(v).toUpperCase()));
+    const named={"GROV":"GROV","FRES":"FRES","MTDU":"MTDU","CONN":"CONN","AFP":"Police","AFPR":"Police","FP":"Police","POLICE":"Police","AV":"Ambulance Victoria","FRV":"FRV","SES":"SES"};
+    const out=new Set();
+    for(const v of paged||[]){
+      let token=String(v||"").toUpperCase().trim();
+      if(/^C[A-Z]{4}$/.test(token))token=token.slice(1);
+      if(ownCodes.has(token))continue;
+      if(named[token])out.add(named[token]);
+      else if(/^P\d{2}[A-Z]?$|^R\d{2}[A-Z]?$|^LP63$/.test(token))out.add("FRV");
+      else if(brigades.some(b=>String(b.code).toUpperCase()===token))out.add(token);
+      else if(/^[A-Z]{4}$/.test(token))out.add(token);
+    }
+    return [...out].map(name=>({name,status:"pending"}));
   }
   // The Connewarre fleet is pinned by name. Registered appliance/station IDs are
   // reused when available, keeping map distances and existing drafts compatible.
@@ -96,5 +134,5 @@
     if(!person)return;
     if(active)crew.forEach(p=>p[key]=p===person);else person[key]=false;
   }
-  window.TurnoutCore = {fleetSlots,setTruckRole,read,list,id,homeId,validTime,when,title,people,officer,primaryRole,eventIssues,sendIssues};
+  window.TurnoutCore = {arrivalOptions,weatherOptions,validKm,controlLabel,attendanceLabels,fleetSlots,setTruckRole,read,list,id,homeId,validTime,when,title,people,officer,primaryRole,eventIssues,sendIssues};
 })();
