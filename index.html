@@ -10,7 +10,6 @@
   <link rel="manifest" href="manifest.json?v=6500">
   <link rel="apple-touch-icon" href="icon-192.png?v=6500">
   <link rel="icon" type="image/png" href="icon-192.png?v=6500">
-  <link rel="stylesheet" href="styles.css?v=6500">
   <style>
     #installHelp {
       margin: 12px 0;
@@ -289,17 +288,21 @@
       background: #246b42; color: white; border-color: #246b42;
     }
   </style>
+  <link rel="stylesheet" href="styles.css?v=6510">
 </head>
 
 <body>
-  <div class="topbar">
   <header>
     <h1>Turnout Sheet</h1>
     <button id="themeButton">Dark mode</button>
     <button id="setupButton">Setup</button>
   </header>
-    <div id="incidentHeader" class="incident-banner" hidden></div>
-    <div id="oicHeader" class="oic-banner" hidden></div>
+  <div class="topbar">
+    <div id="incidentHeader" class="incident-banner" hidden>
+      <label for="controlName">Control:</label>
+      <input id="controlName" name="controlName" form="eventForm" type="text" placeholder="Enter control name" autocomplete="off">
+    </div>
+    <div id="oicHeader" class="oic-banner" hidden><span id="oicName"></span><a id="oicPhone" hidden></a></div>
   <nav>
     <button data-page="event">Event</button>
     <button data-page="responders">Responders</button>
@@ -323,11 +326,10 @@
           <label for="eventNumber">Event number</label>
           <input id="eventNumber" name="number" type="text" placeholder="F2609...">
         </p>
-        <div class="event-datetime">
-          <p><label for="eventTime">Time paged</label><input id="eventTime" name="time" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"></p>
-          <p><label for="eventDate">Date</label><input id="eventDate" name="date" type="date"></p>
+        <div class="event-summary">
+          <div><span class="summary-label">Paged</span><strong id="eventWhen">Not recorded</strong></div>
+          <div><span class="summary-label">Response</span><strong id="eventRoleText">Not selected</strong></div>
         </div>
-        <p id="eventWhen"></p>
         <p>
           <label for="eventAddress">Incident address</label>
           <input id="eventAddress" name="address" type="text" placeholder="Street and suburb">
@@ -336,19 +338,45 @@
           <label for="eventCallType">Call type</label>
           <input id="eventCallType" name="callType" type="text" placeholder="e.g. Car accident">
         </p>
-        <p><label for="areaCode">Primary pager area</label><input id="areaCode" name="areaCode" placeholder="e.g. CONN1" autocomplete="off"></p>
-        <div class="event-datetime">
-          <p><label for="dispatchFamily">Call category</label><select id="dispatchFamily" name="dispatchFamily"><option value="">Select category</option><option value="STRU">Structure fire (STRU)</option><option value="NSTR">Non-structure fire (NSTR)</option><option value="G&S">Grass and scrub (G&amp;S)</option><option value="ALAR">Alarm (ALAR)</option><option value="RESC">Rescue (RESC)</option><option value="INCI">Other incident (INCI)</option></select></p>
-          <p><label for="dispatchCode">Paged response</label><select id="dispatchCode" name="dispatchCode"><option value="">Not recorded</option><option>Code 1</option><option>Code 3</option></select></p>
-        </div>
-        <p>
-          <label for="eventRole">Our brigade's response</label>
-          <select id="eventRole" name="role" required>
-            <option value="" disabled selected>Select response</option>
-            <option value="Primary">Primary</option>
-            <option value="Support">Support</option>
+        <details id="eventCorrections" class="compact-details">
+          <summary>Correct pager details</summary>
+          <div class="event-datetime">
+            <p><label for="eventTime">Time paged</label><input id="eventTime" name="time" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"></p>
+            <p><label for="eventDate">Date</label><input id="eventDate" name="date" type="date"></p>
+          </div>
+          <p><label for="areaCode">Primary pager area</label><input id="areaCode" name="areaCode" placeholder="e.g. CONN1" autocomplete="off"></p>
+          <div class="event-datetime">
+            <p><label for="dispatchFamily">Call category</label><select id="dispatchFamily" name="dispatchFamily"><option value="">Select category</option><option value="STRU">Structure fire (STRU)</option><option value="NSTR">Non-structure fire (NSTR)</option><option value="G&S">Grass and scrub (G&amp;S)</option><option value="ALAR">Alarm (ALAR)</option><option value="RESC">Rescue (RESC)</option><option value="INCI">Other incident (INCI)</option></select></p>
+            <p><label for="dispatchCode">Paged response</label><select id="dispatchCode" name="dispatchCode"><option value="">Not recorded</option><option>Code 1</option><option>Code 3</option></select></p>
+          </div>
+          <p><label for="eventRole">Our brigade's response</label><select id="eventRole" name="role">
+            <option value="">Select response</option><option value="Primary">Primary</option><option value="Support">Support</option>
+          </select></p>
+        </details>
+        <p><label for="eventWeather">Weather</label>
+          <select id="eventWeather" name="weather">
+            <option value="">Select weather</option>
+            <option>Clear</option><option>Cloudy/Overcast</option><option>Electrical storm</option><option>Fog, mist</option><option>Hail</option><option>High winds</option><option>Rain</option><option>Snow, sleet</option>
           </select>
         </p>
+        <div class="incident-type-tabs" role="group" aria-label="Incident-specific details">
+          <button type="button" class="incident-type-tab" data-detail="mva" aria-controls="mvaPanel" aria-expanded="false">MVA</button>
+          <button type="button" class="incident-type-tab" data-detail="structure" aria-controls="structurePanel" aria-expanded="false">Structure</button>
+          <button type="button" class="incident-type-tab" data-detail="alarm" aria-controls="alarmPanel" aria-expanded="false">Alarm</button>
+        </div>
+        <div id="mvaPanel" class="event-extra incident-type-panel" hidden><h3>MVA / vehicles</h3><div id="vehicleList"></div><button id="addVehicle" type="button">Add vehicle</button></div>
+        <div id="structurePanel" class="event-extra incident-type-panel" hidden>
+          <h3>Structure details</h3>
+          <p><label for="structureType">Property type</label><select id="structureType" name="structureType"><option value="">Select type</option><option>Residential</option><option>Commercial</option><option>Industrial</option><option>Farm building</option><option>Other</option><option>Unknown</option></select></p>
+          <p><label for="structureArea">Area affected</label><input id="structureArea" name="structureArea" placeholder="e.g. Kitchen, roof"></p>
+          <p><label for="structureNotes">Structure notes</label><textarea id="structureNotes" name="structureNotes" placeholder="If applicable"></textarea></p>
+        </div>
+        <div id="alarmPanel" class="event-extra incident-type-panel" hidden>
+          <h3>Alarm details</h3>
+          <p><label for="alarmType">Alarm type</label><select id="alarmType" name="alarmType"><option value="">Select type</option><option>Automatic fire alarm</option><option>Smoke alarm</option><option>Other</option><option>Unknown</option></select></p>
+          <p><label for="alarmZone">Zone / location</label><input id="alarmZone" name="alarmZone" placeholder="If known"></p>
+          <p><label for="alarmNotes">Alarm notes / cause</label><textarea id="alarmNotes" name="alarmNotes" placeholder="If applicable"></textarea></p>
+        </div>
         <details id="agencyDetails">
           <summary>Other agencies and incident controller</summary>
           <div class="agency-fields">
@@ -432,7 +460,6 @@
           <textarea id="eventNotes" name="notes" placeholder="What happened and what the crew did"></textarea>
         </p>
         <p><label for="injuryNotes">Injury notes</label><textarea id="injuryNotes" name="injuryNotes" placeholder="If applicable"></textarea></p>
-        <section class="event-extra" aria-label="Vehicles"><h3>MVA / vehicles</h3><div id="vehicleList"></div><button id="addVehicle" type="button">Add vehicle</button></section>
         <section class="event-extra" aria-label="Incident photos"><h3>Incident photos</h3><div id="incidentPhotos" class="local-images"></div><button id="addPhotos" type="button">Add photos</button><button id="takePhoto" type="button">Take photo</button><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden><input id="photoInput" type="file" accept="image/*" multiple hidden><p>Saved on this device only. Not included in SMS.</p></section>
         <button id="nextResponders" type="submit">Next: Responders</button>
         <button id="clearEvent" type="button">Clear draft</button>
@@ -602,20 +629,20 @@
     <button id="closeAdministration" type="button">Back to setup</button>
   </dialog>
 
-  <footer>Version 6.5.0</footer>
+  <footer>Version 6.5.1</footer>
 
-  <script src="core.js?v=6500"></script>
+  <script src="core.js?v=6510"></script>
   <script src="media.js?v=6500"></script>
   <script src="vehicles.js?v=6500"></script>
-  <script src="app.js?v=6500"></script>
+  <script src="app.js?v=6510"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
-  <script src="event.js?v=6500"></script>
+  <script src="event.js?v=6510"></script>
   <script src="distance.js?v=6360"></script>
-  <script src="responders.js?v=6500"></script>
-  <script src="send.js?v=6500"></script>
+  <script src="responders.js?v=6510"></script>
+  <script src="send.js?v=6510"></script>
   <script src="install.js?v=6500"></script>
 </body>
 </html>
