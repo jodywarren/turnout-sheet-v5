@@ -288,7 +288,7 @@
       background: #246b42; color: white; border-color: #246b42;
     }
   </style>
-  <link rel="stylesheet" href="styles.css?v=6510">
+  <link rel="stylesheet" href="styles.css?v=6520">
 </head>
 
 <body>
@@ -299,8 +299,10 @@
   </header>
   <div class="topbar">
     <div id="incidentHeader" class="incident-banner" hidden>
-      <label for="controlName">Control:</label>
+      <label id="controlLabel" for="controlName">Control</label>
       <input id="controlName" name="controlName" form="eventForm" type="text" placeholder="Enter control name" autocomplete="off">
+      <button id="confirmControl" type="button" aria-label="Confirm control name">✓</button>
+      <strong id="controlDisplay" hidden></strong><button id="unlockControl" type="button" aria-label="Unlock control name" hidden>🔒</button>
     </div>
     <div id="oicHeader" class="oic-banner" hidden><span id="oicName"></span><a id="oicPhone" hidden></a></div>
   <nav>
@@ -320,16 +322,20 @@
 
       <p id="eventStatus" role="status"></p>
       <div id="pagerImages" class="local-images"></div>
-      <p id="pagedBrigades"></p>
+      <button id="rereadPager" type="button" hidden>Re-read screenshot</button>
       <form id="eventForm" hidden>
+        <div id="pagerSummary" class="readonly-info">
+          <div class="event-number-line"><span>Event number</span><strong id="eventNumberText"></strong><strong id="eventRoleText"></strong></div>
+          <strong id="eventTitleText"></strong>
+          <strong id="eventAddressText"></strong>
+          <span id="eventWhen"></span>
+        </div>
+        <div id="manualPagerFields" hidden>
         <p>
           <label for="eventNumber">Event number</label>
           <input id="eventNumber" name="number" type="text" placeholder="F2609...">
         </p>
-        <div class="event-summary">
-          <div><span class="summary-label">Paged</span><strong id="eventWhen">Not recorded</strong></div>
-          <div><span class="summary-label">Response</span><strong id="eventRoleText">Not selected</strong></div>
-        </div>
+        
         <p>
           <label for="eventAddress">Incident address</label>
           <input id="eventAddress" name="address" type="text" placeholder="Street and suburb">
@@ -338,8 +344,7 @@
           <label for="eventCallType">Call type</label>
           <input id="eventCallType" name="callType" type="text" placeholder="e.g. Car accident">
         </p>
-        <details id="eventCorrections" class="compact-details">
-          <summary>Correct pager details</summary>
+        <div class="manual-pager-fields">
           <div class="event-datetime">
             <p><label for="eventTime">Time paged</label><input id="eventTime" name="time" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"></p>
             <p><label for="eventDate">Date</label><input id="eventDate" name="date" type="date"></p>
@@ -352,13 +357,14 @@
           <p><label for="eventRole">Our brigade's response</label><select id="eventRole" name="role">
             <option value="">Select response</option><option value="Primary">Primary</option><option value="Support">Support</option>
           </select></p>
-        </details>
-        <p><label for="eventWeather">Weather</label>
-          <select id="eventWeather" name="weather">
+        </div>
+        </div>
+        <div id="weatherBlock">
+          <select id="eventWeather" name="weather" aria-label="Weather" class="state-select">
             <option value="">Select weather</option>
-            <option>Clear</option><option>Cloudy/Overcast</option><option>Electrical storm</option><option>Fog, mist</option><option>Hail</option><option>High winds</option><option>Rain</option><option>Snow, sleet</option>
+            <option value="Clear">Clear</option><option value="Cloudy/Overcast">Cloudy/Overcast</option><option value="Electrical storm">Electrical storm</option><option value="Fog, mist">Fog, mist</option><option value="Hail">Hail</option><option value="High winds">High winds</option><option value="Rain">Rain</option><option value="Snow, sleet">Snow, sleet</option>
           </select>
-        </p>
+        </div>
         <div class="incident-type-tabs" role="group" aria-label="Incident-specific details">
           <button type="button" class="incident-type-tab" data-detail="mva" aria-controls="mvaPanel" aria-expanded="false">MVA</button>
           <button type="button" class="incident-type-tab" data-detail="structure" aria-controls="structurePanel" aria-expanded="false">Structure</button>
@@ -377,8 +383,20 @@
           <p><label for="alarmZone">Zone / location</label><input id="alarmZone" name="alarmZone" placeholder="If known"></p>
           <p><label for="alarmNotes">Alarm notes / cause</label><textarea id="alarmNotes" name="alarmNotes" placeholder="If applicable"></textarea></p>
         </div>
+        <div id="agencyAttendance" class="event-extra">
+          <h3>Other brigades and agencies</h3>
+          <div id="pagedChips" class="agency-chips"></div>
+          <div class="inline-add"><input id="addAgencyName" type="text" placeholder="Add brigade or agency" aria-label="Add brigade or agency"><button id="addAgency" type="button" aria-label="Add agency">+</button></div>
+        </div>
+        <div id="firstOnSceneBlock">
+          <select id="firstOnScene" name="firstOnScene" class="state-select" aria-label="Who arrived on scene first?">
+            <option value="">First on scene?</option>
+            <option>Ambulance</option><option>CFA</option><option>DELWP</option><option>FRV</option><option>NSW FS</option><option>Police</option><option>SES</option><option>SA FS</option><option>Undetermined</option>
+          </select>
+          <select id="firstCfaDetail" name="firstCfaDetail" class="state-select optional-select" aria-label="CFA first on scene details" hidden><option value="">CFA appliance / member (optional)</option></select>
+        </div>
         <details id="agencyDetails">
-          <summary>Other agencies and incident controller</summary>
+          <summary>Agency contacts (optional)</summary>
           <div class="agency-fields">
             <h3>Other agencies</h3>
 <p><label for="policeStatus">Police</label><select id="policeStatus" name="policeStatus"><option value="">Not recorded</option><option>Unknown</option><option>Notified</option><option>Notified and attended</option></select></p>
@@ -417,50 +435,21 @@
 <p><label for="otherStation">Station / base</label><input id="otherStation" name="otherStation" type="text"></p>
 <p><label for="otherPhone">Contact number</label><input id="otherPhone" name="otherPhone" type="tel"></p>
 </div>
-            <h3>Incident controller</h3>
-          <p>
-            <label for="controllerAgency">Controller agency</label>
-            <select id="controllerAgency" name="controllerAgency">
-              <option value="">Not recorded</option>
-              <option value="Unknown">Unknown</option>
-              <option value="CFA">CFA</option>
-              <option value="FRV">FRV</option>
-              <option value="Police">Police</option>
-              <option value="Ambulance Victoria">Ambulance Victoria</option>
-              <option value="SES">SES</option>
-              <option value="Other">Other</option>
-            </select>
-          </p>
-            <div id="controllerDetails" class="agency-extra" hidden>
-              <div id="controllerOtherDetails" hidden>
-          <p>
-            <label for="controllerAgencyName">Agency name</label>
-            <input id="controllerAgencyName" name="controllerAgencyName" type="text" placeholder="If known">
-          </p>
-              </div>
-          <p>
-            <label for="controllerName">Incident controller name</label>
-            <input id="controllerName" name="controllerName" type="text" placeholder="If known">
-          </p>
-              <div id="controllerPoliceDetails" hidden>
-          <p>
-            <label for="controllerNumber">Police controller number</label>
-            <input id="controllerNumber" name="controllerNumber" type="text" placeholder="If known">
-          </p>
-          <p>
-            <label for="controllerStation">Police controller station</label>
-            <input id="controllerStation" name="controllerStation" type="text" placeholder="If known">
-          </p>
-              </div>
-            </div>
           </div>
         </details>
-        <p>
-          <label for="eventNotes">Event notes</label>
-          <textarea id="eventNotes" name="notes" placeholder="What happened and what the crew did"></textarea>
-        </p>
-        <p><label for="injuryNotes">Injury notes</label><textarea id="injuryNotes" name="injuryNotes" placeholder="If applicable"></textarea></p>
+        <select id="controllerAgency" name="controllerAgency" class="state-select" aria-label="Incident controlled by">
+          <option value="">Incident controlled by?</option><option value="CFA">CFA</option><option value="Police">Police</option><option value="Ambulance Victoria">Ambulance Victoria</option><option value="FRV">FRV</option><option value="DELWP">DELWP</option><option value="NSW FS">NSW FS</option><option value="SES">SES</option><option value="SA FS">SA FS</option><option value="Other">Other</option><option value="Unknown">Unknown</option>
+        </select>
+        <details id="controllerDetails" class="compact-details" hidden><summary>Controller contact (optional)</summary>
+          <div id="controllerOtherDetails" hidden><p><label for="controllerAgencyName">Agency name</label><input id="controllerAgencyName" name="controllerAgencyName"></p></div>
+          <p><label for="controllerName">Name</label><input id="controllerName" name="controllerName"></p>
+          <div id="controllerPoliceDetails" hidden><p><label for="controllerNumber">Badge / ID</label><input id="controllerNumber" name="controllerNumber"></p><p><label for="controllerStation">Station</label><input id="controllerStation" name="controllerStation"></p></div>
+        </details>
+        <details class="compact-details note-tab"><summary id="eventNotesLabel">Event notes</summary><textarea id="eventNotes" name="notes" aria-label="Event notes" placeholder="What happened and what the crew did"></textarea></details>
+        <details class="compact-details note-tab"><summary id="injuryNotesLabel">Injury notes</summary><textarea id="injuryNotes" name="injuryNotes" aria-label="Injury notes" placeholder="If applicable"></textarea></details>
         <section class="event-extra" aria-label="Incident photos"><h3>Incident photos</h3><div id="incidentPhotos" class="local-images"></div><button id="addPhotos" type="button">Add photos</button><button id="takePhoto" type="button">Take photo</button><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden><input id="photoInput" type="file" accept="image/*" multiple hidden><p>Saved on this device only. Not included in SMS.</p></section>
+        <div id="debriefChoice" class="confirm-choice" aria-label="Quick debrief"></div>
+        <div id="aarChoice" class="confirm-choice" aria-label="AAR required"></div>
         <button id="nextResponders" type="submit">Next: Responders</button>
         <button id="clearEvent" type="button">Clear draft</button>
       </form>
@@ -629,20 +618,20 @@
     <button id="closeAdministration" type="button">Back to setup</button>
   </dialog>
 
-  <footer>Version 6.5.1</footer>
+  <footer>Version 6.5.2</footer>
 
-  <script src="core.js?v=6510"></script>
-  <script src="media.js?v=6500"></script>
+  <script src="core.js?v=6520"></script>
+  <script src="media.js?v=6520"></script>
   <script src="vehicles.js?v=6500"></script>
-  <script src="app.js?v=6510"></script>
+  <script src="app.js?v=6520"></script>
   <script src="setup.js"></script>
   <script src="members.js"></script>
   <script src="stations.js"></script>
   <script src="appliances.js"></script>
-  <script src="event.js?v=6510"></script>
+  <script src="event.js?v=6520"></script>
   <script src="distance.js?v=6360"></script>
-  <script src="responders.js?v=6510"></script>
-  <script src="send.js?v=6510"></script>
+  <script src="responders.js?v=6520"></script>
+  <script src="send.js?v=6520"></script>
   <script src="install.js?v=6500"></script>
 </body>
 </html>
