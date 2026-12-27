@@ -1,386 +1,246 @@
 (() => {
-  const storageKey = "turnoutDemoIncident";
-  const form = document.getElementById("eventForm");
+  const C = window.TurnoutCore, M = window.TurnoutMedia;
+  const key = "turnoutDemoIncident", form = document.getElementById("eventForm");
   const status = document.getElementById("eventStatus");
-  const manual = document.getElementById("manualEvent");
-  const screenshot = document.getElementById("addPagerScreenshot");
-  const clear = document.getElementById("clearEvent");
-  const time = document.getElementById("eventTime");
-  const role = document.getElementById("eventRole");
-  let draftId = null;
-  let pagerData = null;
-  let reading = false;
-
+  const pagerImages = document.getElementById("pagerImages"), photos = document.getElementById("incidentPhotos");
+  const screenshot = document.getElementById("addPagerScreenshot"), manual = document.getElementById("manualEvent");
+  const cameraInput = document.getElementById("cameraInput");
+  const photoInput = document.getElementById("photoInput"), vehicleList = document.getElementById("vehicleList");
+  let draftId = null, pagerData = null, roleSource = "", vehicles = [], media = [], busy = false, mediaError = false, loadToken = 0;
   const fileInput = document.createElement("input");
-  fileInput.type = "file";
-  fileInput.accept = "image/*";
-  fileInput.hidden = true;
+  fileInput.type = "file"; fileInput.accept = "image/*"; fileInput.hidden = true;
   screenshot.after(fileInput);
-
-  const pagerInfo = document.createElement("div");
-  status.after(pagerInfo);
-
-  time.type = "text";
-  time.inputMode = "numeric";
-  time.placeholder = "HH:MM";
-  time.maxLength = 5;
-  time.pattern = "([01][0-9]|2[0-3]):[0-5][0-9]";
-  time.title = "Enter a 24-hour time, for example 19:36";
-  time.addEventListener("input", () => {
-    const digits = time.value.replace(/\D/g, "").slice(0, 4);
-    time.value = digits.length > 2
-      ? digits.slice(0, 2) + ":" + digits.slice(2)
-      : digits;
-  });
-
-  const placeholder = new Option("Select response", "");
-  placeholder.disabled = true;
-  placeholder.selected = true;
-  role.replaceChildren(
-    placeholder,
-    new Option("Primary", "Primary"),
-    new Option("Support", "Support")
-  );
-  role.required = true;
-
-  function readList(key) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key));
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function readEvent() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey));
-      return saved && typeof saved === "object" &&
-        !Array.isArray(saved) ? saved : {};
-    } catch {
-      return {};
-    }
-  }
-
-  const agencyStatusValues = ["Unknown", "Notified", "Notified and attended"];
-  const controllerAgencyValues = ["Unknown", "CFA", "FRV", "Police", "Ambulance Victoria", "SES", "Other"];
-  let lastControllerAgency = "";
-
-  function fieldValue(name) {
-    return form.elements.namedItem(name).value.trim();
-  }
-
-  function setField(name, value) {
-    form.elements.namedItem(name).value = typeof value === "string" ? value : "";
-  }
-
-  function agencyStatus(name) {
-    const value = fieldValue(name);
-    return agencyStatusValues.includes(value) ? value : "";
-  }
-
+  const fields = ["number","date","time","address","callType","areaCode","dispatchFamily","dispatchCode","role","notes","injuryNotes"];
+  const agencyKeys = ["police","ambulance","frv","ses","other"];
+  const field = name => form.elements.namedItem(name);
+  const val = name => field(name)?.value.trim() || "";
+  const set = (name,value) => { if (field(name)) field(name).value = typeof value === "string" ? value : ""; };
+  const contactName = k => k === "other" ? "otherContactName" : k+"Name";
+  const attended = value => ["Notified","Notified and attended"].includes(value);
   function collectAgencies() {
-    const police = { status: agencyStatus("policeStatus") };
-    // Do not retain police attendance details if attendance is corrected.
-    if (police.status === "Notified and attended") {
-      police.name = fieldValue("policeName");
-      police.number = fieldValue("policeNumber");
-      police.station = fieldValue("policeStation");
-    }
-    const otherName = fieldValue("otherAgencyName");
-    return {
-      police,
-      ambulance: { status: agencyStatus("ambulanceStatus") },
-      frv: { status: agencyStatus("frvStatus") },
-      ses: { status: agencyStatus("sesStatus") },
-      other: { name: otherName, status: otherName ? agencyStatus("otherAgencyStatus") : "" }
-    };
-  }
-
-  function collectController() {
-    const agency = fieldValue("controllerAgency");
-    const controller = { agency: controllerAgencyValues.includes(agency) ? agency : "" };
-    if (controller.agency && controller.agency !== "Unknown") {
-      controller.name = fieldValue("controllerName");
-      if (controller.agency === "Other") controller.agencyName = fieldValue("controllerAgencyName");
-      if (controller.agency === "Police") {
-        controller.number = fieldValue("controllerNumber");
-        controller.station = fieldValue("controllerStation");
+    return Object.fromEntries(agencyKeys.map(k=>{
+      const a = {status:val(k+"Status")};
+      if(k === "other") a.name = val("otherAgencyName");
+      if(attended(a.status)) {
+        a[k === "other" ? "contactName" : "name"] = val(contactName(k));
+        for(const f of ["Number","Station","Phone"]) a[f.toLowerCase()] = val(k+f);
       }
+      return [k,a];
+    }));
+  }
+  function controller() {
+    const agency = val("controllerAgency");
+    return {agency, ...(agency && agency !== "Unknown" ? {name:val("controllerName"),...(agency==="Other"?{agencyName:val("controllerAgencyName")}:{}),...(agency==="Police"?{number:val("controllerNumber"),station:val("controllerStation")}:{})}: {})};
+  }
+  function visibility() {
+    for(const k of agencyKeys) document.getElementById(k+"AttendanceDetails").hidden = !attended(val(k+"Status")) || (k === "other" && !val("otherAgencyName"));
+    const a = val("controllerAgency");
+    document.getElementById("controllerDetails").hidden = !a || a==="Unknown";
+    document.getElementById("controllerOtherDetails").hidden = a!=="Other";
+    document.getElementById("controllerPoliceDetails").hidden = a!=="Police";
+  }
+  function restoreAgencies(e) {
+    for(const k of agencyKeys) {
+      const a=e.agencies?.[k]||{};
+      set(k+"Status",a.status); set(contactName(k),k==="other"?a.contactName:a.name);
+      for(const f of ["Number","Station","Phone"]) set(k+f,a[f.toLowerCase()]);
     }
-    return controller;
+    set("otherAgencyName",e.agencies?.other?.name);
+    for(const f of ["Agency","AgencyName","Name","Number","Station"]) set("controller"+f,e.controller?.[f[0].toLowerCase()+f.slice(1)]);
+    visibility();
+    document.getElementById("agencyDetails").open = Object.values(e.agencies||{}).some(a=>a.status||a.name)||Boolean(e.controller?.agency);
   }
-
-  function updateAgencyVisibility() {
-    const policeAttended = agencyStatus("policeStatus") === "Notified and attended";
-    document.getElementById("policeAttendanceDetails").hidden = !policeAttended;
-    document.getElementById("otherAgencyDetails").hidden = !fieldValue("otherAgencyName");
-    const controller = fieldValue("controllerAgency");
-    document.getElementById("controllerDetails").hidden =
-      !controllerAgencyValues.includes(controller) || controller === "Unknown";
-    document.getElementById("controllerOtherDetails").hidden = controller !== "Other";
-    document.getElementById("controllerPoliceDetails").hidden = controller !== "Police";
+  function collect() {
+    return {id:draftId,...Object.fromEntries(fields.map(f=>[f,val(f)])),roleSource,pager:pagerData,agencies:collectAgencies(),controller:controller(),vehicles};
   }
-
-  function restoreAgencies(saved) {
-    const agencies = saved.agencies || {};
-    const controller = saved.controller || {};
-    setField("policeStatus", agencies.police?.status);
-    setField("policeName", agencies.police?.name);
-    setField("policeNumber", agencies.police?.number);
-    setField("policeStation", agencies.police?.station);
-    setField("ambulanceStatus", agencies.ambulance?.status);
-    setField("frvStatus", agencies.frv?.status);
-    setField("sesStatus", agencies.ses?.status);
-    setField("otherAgencyName", agencies.other?.name);
-    setField("otherAgencyStatus", agencies.other?.status);
-    setField("controllerAgency", controller.agency);
-    setField("controllerAgencyName", controller.agencyName);
-    setField("controllerName", controller.name);
-    setField("controllerNumber", controller.number);
-    setField("controllerStation", controller.station);
-    lastControllerAgency = fieldValue("controllerAgency");
-    updateAgencyVisibility();
-    document.getElementById("agencyDetails").open =
-      Object.values(collectAgencies()).some(a => a.status || a.name) || Boolean(collectController().agency);
-  }
-
-  function collectEvent() {
-    return {
-      id: draftId,
-      number: form.elements.number.value.trim(),
-      date: form.elements.date.value,
-      time: form.elements.time.value,
-      address: form.elements.address.value.trim(),
-      callType: form.elements.callType.value.trim(),
-      role: form.elements.role.value,
-      notes: form.elements.notes.value.trim(),
-      pager: pagerData,
-      agencies: collectAgencies(),
-      controller: collectController()
-    };
-  }
-
-  function saveEvent() {
+  function save(message = "Draft saved on this device.") {
     try {
-      if (!draftId) draftId = crypto.randomUUID();
-      localStorage.setItem(storageKey, JSON.stringify(collectEvent()));
-      status.textContent = "Draft saved on this device.";
+      draftId ||= crypto.randomUUID();
+      localStorage.setItem(key,JSON.stringify(collect()));
+      document.getElementById("eventWhen").textContent = C.when(collect());
+      status.textContent = message;
       window.dispatchEvent(new Event("turnoutEventUpdated"));
       return true;
     } catch {
-      status.textContent = "Unable to save the draft.";
+      status.textContent = "Unable to save the draft. Check device storage.";
       return false;
     }
   }
-
-  function matchBrigades(raw, parsed) {
-    const brigades = readList("turnoutDemoBrigades");
-    const stations = readList("turnoutDemoStations");
-    const text = String(raw || "").toUpperCase();
-    const tokens = new Set(text.match(/[A-Z0-9]+/g) || []);
-    const alert = text.match(/\bALERT\s+([A-Z0-9]+)\b/)?.[1] || "";
-    const oldMatches = new Set((parsed.paged || []).map(
-      value => String(value).toUpperCase()
-    ));
-    const brigadeIds = new Set();
-    const stationIds = new Set();
-
-    function matches(value) {
-      const alias = String(value || "").trim().toUpperCase();
-      if (!alias) return false;
-      const alertMatches = alert === alias ||
-        (alert.startsWith(alias) && /^\d{1,2}$/.test(alert.slice(alias.length)));
-      return alertMatches || tokens.has("C" + alias) || oldMatches.has(alias);
-    }
-
-    brigades.forEach(brigade => {
-      if (matches(brigade.code)) brigadeIds.add(brigade.id || brigade.code);
-    });
-
-    stations.forEach(station => {
-      if (matches(station.pager)) {
-        stationIds.add(station.id);
-        brigadeIds.add(station.brigadeId);
-      }
-    });
-
-    return { brigadeIds: [...brigadeIds], stationIds: [...stationIds], alert };
+  function refreshRole() { if(roleSource === "pager") set("role",C.primaryRole(val("areaCode"),C.homeId())); }
+  function matchBrigades(raw,parsed) {
+    const tokens = new Set(String(raw||"").toUpperCase().match(/[A-Z0-9]+/g)||[]);
+    const alert=parsed.alertAreaCode||"", old=new Set(parsed.paged||[]);
+    const matches = x => {
+      const a=String(x||"").toUpperCase();
+      return a && (alert===a || (alert.startsWith(a)&&/^\d{1,2}$/.test(alert.slice(a.length))) || tokens.has("C"+a) || old.has(a));
+    };
+    const brigadeIds=new Set(), stationIds=[];
+    C.list("turnoutDemoBrigades").forEach(b=>{if(matches(b.code))brigadeIds.add(C.id(b));});
+    C.list("turnoutDemoStations").forEach(s=>{if(matches(s.pager)){stationIds.push(s.id);brigadeIds.add(s.brigadeId);}});
+    return {brigadeIds:[...brigadeIds],stationIds,alert};
   }
-
-  function renderPagerInfo() {
-    pagerInfo.replaceChildren();
-    if (!pagerData) return;
-    const names = readList("turnoutDemoBrigades")
-      .filter(b => (pagerData.brigadeIds || []).includes(b.id || b.code))
-      .map(b => b.name);
-    const heading = document.createElement("strong");
-    heading.textContent = "Paged brigades";
-    const matched = document.createElement("p");
-    matched.textContent = names.length ? names.join(", ") : "No registered brigades identified.";
-    const details = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = "View extracted pager text";
-    const raw = document.createElement("pre");
-    raw.textContent = pagerData.raw || "";
-    raw.style.whiteSpace = "pre-wrap";
-    raw.style.overflowWrap = "anywhere";
-    details.append(summary, raw);
-    pagerInfo.append(heading, matched, details);
-  }
-
-  function loadEvent() {
-    const saved = readEvent();
-    draftId = typeof saved.id === "string" ? saved.id : null;
-    pagerData = saved.pager || null;
-    Object.keys(saved).forEach(key => {
-      const field = form.elements.namedItem(key);
-      if (field && typeof saved[key] === "string") field.value = saved[key];
+  function showMedia() {
+    M.render(pagerImages,media,"pager");
+    if(pagerData&&!media.some(x=>x.kind==="pager")&&!busy&&!mediaError) pagerImages.textContent="Original screenshot was not saved by the earlier version.";
+    M.render(photos,media,"photo",async id=>{
+      if(busy||mediaError||!confirm("Remove this photo from the current draft?")) return;
+      busy=true;
+      try {
+        const next=media.filter(m=>m.id!==id);
+        await M.write(M.draftKey(draftId),next); media=next; showMedia();
+      }catch{status.textContent="Unable to remove the photo.";}
+      finally{busy=false;}
     });
-    restoreAgencies(saved);
-    if (!["Primary", "Support"].includes(role.value)) role.value = "";
-    if (Object.values(saved).some(value => value)) {
-      form.hidden = false;
-      if (!draftId && !saveEvent()) return;
-      status.textContent = "Previous draft restored.";
-    }
-    renderPagerInfo();
+    const names=C.list("turnoutDemoBrigades").filter(b=>pagerData?.brigadeIds?.includes(C.id(b))).map(b=>b.name);
+    document.getElementById("pagedBrigades").textContent=names.length?"Paged brigades: "+names.join(", "):"";
   }
-
-  manual.addEventListener("click", () => {
-    form.hidden = false;
-    form.elements.number.focus();
-    status.textContent = "Enter the incident details.";
-  });
-
-  screenshot.addEventListener("click", () => {
-    if (reading) return;
-    const current = collectEvent();
-    const hasDraft = Boolean(current.id || current.number || current.address ||
-      current.date || current.time || current.callType || current.role || current.notes ||
-      current.pager || current.controller.agency ||
-      Object.values(current.agencies).some(a => a.status || a.name));
-    if (hasDraft &&
-        !confirm("Start a new incident and replace the current draft?")) return;
-    fileInput.value = "";
-    fileInput.click();
-  });
-
-  fileInput.addEventListener("change", async () => {
-    const file = fileInput.files?.[0];
-    if (!file || reading) return;
-    reading = true;
-    screenshot.disabled = true;
-    manual.disabled = true;
-    Array.from(form.elements).forEach(field => field.disabled = true);
-    status.textContent = "Preparing screenshot...";
-
+  function updateImages() {
+    const token=++loadToken, id=draftId;
+    media=[]; mediaError=false; showMedia();
+    if (!id) return;
+    busy=true;
+    M.read(M.draftKey(id)).then(items=>{if(token===loadToken){media=items;busy=false;showMedia();}})
+      .catch(()=>{if(token===loadToken){mediaError=true;status.textContent="Original images could not be opened. Do not clear the draft until checked.";}})
+      .finally(()=>{if(token===loadToken)busy=false;});
+  }
+  function makeInput(card,v,k,label,opts) {
+    const p=document.createElement("p"), l=document.createElement("label");
+    const input=document.createElement(opts?"select":"input");
+    input.id="vehicle-"+v.id+"-"+k; l.htmlFor=input.id;l.textContent=label;
+    if(opts){input.add(new Option("Select "+label.toLowerCase(),""));opts.forEach(o=>input.add(new Option(o,o)));}
+    else { input.type=k==="phone"?"tel":"text"; if(k==="rego")input.autocapitalize="characters"; }
+    input.value=v[k]||"";
+    input.addEventListener(opts?"change":"input",()=>{
+      v[k]=k==="rego"?input.value.toUpperCase():input.value;
+      if(k==="rego")input.value=v[k];
+      if(k==="make"){v.model="";v.otherMake="";v.otherModel="";renderVehicles();}
+      if(k==="model"){v.otherModel="";renderVehicles();}
+      save();
+    });
+    // Vehicle controls have their own event listener, not generic form edits.
+    input.addEventListener("input",e=>e.stopPropagation());
+    input.addEventListener("change",e=>e.stopPropagation());
+    p.append(l,input);card.append(p);
+  }
+  function renderVehicles() {
+    vehicleList.replaceChildren();
+    vehicles.forEach((v,i)=>{
+      const card=document.createElement("div");card.className="vehicle-card";
+      const h=document.createElement("h4");h.textContent="Vehicle "+(i+1);card.append(h);
+      const makes=Object.keys(window.TurnoutVehicles).filter(x=>x!=="Other").sort().concat("Other");
+      makeInput(card,v,"make","Make",makes);
+      if(v.make==="Other")makeInput(card,v,"otherMake","Enter make");
+      if(v.make && v.make!=="Other")makeInput(card,v,"model","Model",[...(window.TurnoutVehicles[v.make]||[]),"Other"]);
+      if(v.make==="Other" || v.model==="Other")makeInput(card,v,"otherModel","Enter model");
+      makeInput(card,v,"rego","Rego");
+      makeInput(card,v,"state","State",["VIC","NSW","QLD","SA","WA","TAS","NT","ACT"]);
+      makeInput(card,v,"driver","Driver name");
+      makeInput(card,v,"phone","Driver contact number");
+      const b=document.createElement("button");b.type="button";b.textContent="Remove vehicle";
+      b.onclick=()=>{if(confirm("Remove this vehicle?")){vehicles=vehicles.filter(x=>x.id!==v.id);renderVehicles();save();}};
+      card.append(b);vehicleList.append(card);
+    });
+  }
+  function reset(e={}) {
+    form.reset();draftId=e.id||null;pagerData=e.pager||null;roleSource=e.roleSource||"manual";
+    vehicles=Array.isArray(e.vehicles)?e.vehicles:[];
+    for(const f of fields)set(f,e[f]);
+    if(!e.areaCode && e.pager?.alert)set("areaCode",e.pager.alert);
+    if(!e.dispatchCode && e.pager?.dispatchCode)set("dispatchCode",e.pager.dispatchCode);
+    restoreAgencies(e);renderVehicles();
+    document.getElementById("eventWhen").textContent=C.when(collect());
+  }
+  function lock(value) {
+    busy=value;screenshot.disabled=value;manual.disabled=value;
+    Array.from(form.elements).forEach(x=>x.disabled=value);
+  }
+  manual.onclick=()=>{form.hidden=false;field("number").focus();status.textContent="Enter the incident details.";};
+  screenshot.onclick=()=>{
+    if(busy)return;
+    if(draftId && !confirm("Start a new incident and replace the current draft?"))return;
+    fileInput.value="";fileInput.click();
+  };
+  fileInput.onchange=async()=>{
+    const file=fileInput.files?.[0];if(!file||busy)return;
+    const previous=C.read(key,{}), priorId=draftId, newId=crypto.randomUUID();
+    lock(true);
     try {
-      const { readScreenshot, parsePager } = await import("./pager.js");
-      const result = await readScreenshot(file, message => {
-        status.textContent = message;
-      });
-      if (!result.text) throw new Error("No readable pager text found.");
-      const parsed = parsePager(result.text, "");
-      if (!parsed.event && !parsed.address) {
-        throw new Error("Could not identify an event number or address.");
+      const original=M.item(file,"pager");
+      await M.write(M.draftKey(newId),[original]);
+      let parsed={}, warning="";
+      try{
+        const {readScreenshot,parsePager}=await import("./pager.js?v=6500");
+        const result=await readScreenshot(file,m=>status.textContent=m);
+        if(!result.text)throw Error("No readable pager message");
+        parsed=parsePager(result.text,"");
+        warning=parsed.warning||"";
+        if(!parsed.event&&!parsed.address)warning="Check details manually. The pager could not be read reliably.";
+        parsed.raw=result.text;
+      }catch{warning="Screenshot saved. Unable to read the message. Enter details manually.";}
+      reset({id:newId,number:parsed.event||"",date:parsed.date||"",time:String(parsed.time||"").slice(0,5),address:parsed.address||"",callType:parsed.dispatch||"",areaCode:parsed.alertAreaCode||"",dispatchFamily:parsed.incidentFamily||"",dispatchCode:parsed.dispatchCode||"",roleSource:"pager",pager:{...matchBrigades(parsed.raw,parsed),dispatchCode:parsed.dispatchCode||"",warning}});
+      refreshRole();form.hidden=false;
+      if(!save(warning||"Screenshot read. Check the details and response.")){
+        await M.erase(M.draftKey(newId)).catch(()=>{});
+        reset(previous);updateImages();return;
       }
-      const matched = matchBrigades(result.text, parsed);
-      const newId = crypto.randomUUID();
-      form.reset();
-      restoreAgencies({});
-      draftId = newId;
-      form.elements.number.value = parsed.event || "";
-      form.elements.date.value = parsed.date || "";
-      const parsedTime = String(parsed.time || "").slice(0, 5);
-      form.elements.time.value =
-        /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(parsedTime) ? parsedTime : "";
-      form.elements.address.value = parsed.address || "";
-      form.elements.callType.value = parsed.dispatch || "";
-      form.elements.role.value = "";
-      form.elements.notes.value = "";
-      pagerData = {
-        raw: result.text,
-        brigadeIds: matched.brigadeIds,
-        stationIds: matched.stationIds,
-        alert: matched.alert,
-        dispatchCode: parsed.dispatchCode || "",
-        warning: parsed.warning || ""
-      };
-      form.hidden = false;
-      renderPagerInfo();
-      if (saveEvent()) {
-        status.textContent = parsed.warning
-          ? "Check imported details. " + parsed.warning
-          : "Screenshot read. Check details and select Primary or Support.";
-      }
-    } catch (error) {
-      console.error("Screenshot reader:", error);
-      form.hidden = false;
-      status.textContent = "Unable to read screenshot. Try again or enter manually.";
-    } finally {
-      reading = false;
-      screenshot.disabled = false;
-      manual.disabled = false;
-      Array.from(form.elements).forEach(field => field.disabled = false);
-      fileInput.value = "";
-    }
-  });
-
-  function onEventEdit() {
-    // Prevent details from the previous controller being attributed to a new agency.
-    const controllerAgency = fieldValue("controllerAgency");
-    if (controllerAgency !== lastControllerAgency) {
-      ["controllerName", "controllerAgencyName", "controllerNumber", "controllerStation"]
-        .forEach(name => setField(name, ""));
-      lastControllerAgency = controllerAgency;
-    }
-    if (agencyStatus("policeStatus") !== "Notified and attended") {
-      ["policeName", "policeNumber", "policeStation"].forEach(name => setField(name, ""));
-    }
-    if (!fieldValue("otherAgencyName")) setField("otherAgencyStatus", "");
-    updateAgencyVisibility();
-    saveEvent();
+      ++loadToken;media=[original];mediaError=false;showMedia();
+      if(priorId)M.erase(M.draftKey(priorId)).catch(()=>{});
+    }catch{status.textContent="Unable to store the screenshot. The previous draft has not been replaced.";}
+    finally{lock(false);fileInput.value="";}
+  };
+  document.getElementById("addVehicle").onclick=()=>{if(busy)return;vehicles.push({id:crypto.randomUUID()});renderVehicles();save();};
+  document.getElementById("addPhotos").onclick=()=>{if(!busy&&!mediaError){photoInput.value="";photoInput.click();}};
+  document.getElementById("takePhoto").onclick=()=>{if(!busy&&!mediaError){cameraInput.value="";cameraInput.click();}};
+  async function addPhotos(input){
+    if(busy||mediaError||!input.files.length)return;
+    busy=true;
+    try{
+      if(!draftId&&!save())return;
+      const next=[...media,...Array.from(input.files,f=>M.item(f,"photo"))];
+      if(next.filter(x=>x.kind==="photo").length>10)throw Error("Up to 10 incident photos.");
+      await M.write(M.draftKey(draftId),next);media=next;showMedia();status.textContent="Photos saved on this device.";
+    }catch(e){status.textContent=e.message||"Unable to save photos.";}
+    finally{busy=false;input.value="";}
   }
-  form.addEventListener("input", onEventEdit);
-  form.addEventListener("change", onEventEdit);
-
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    if (reading) return;
-    const details = collectEvent();
-    if (!details.number && !details.address) {
-      status.textContent = "Enter an event number or location first.";
-      return;
+  photoInput.onchange=()=>addPhotos(photoInput);cameraInput.onchange=()=>addPhotos(cameraInput);
+  function edit(e) {
+    if(busy)return;
+    const name=e.target.name;
+    if(name==="time"){
+      const d=val("time").replace(/\D/g,"").slice(0,4);set("time",d.length>2?d.slice(0,2)+":"+d.slice(2):d);
     }
-    if (!["Primary", "Support"].includes(details.role)) {
-      status.textContent = "Select Primary or Support.";
-      return;
+    if(name==="areaCode"){set("areaCode",val("areaCode").toUpperCase());roleSource="pager";refreshRole();}
+    if(name==="role")roleSource="manual";
+    if(name==="controllerAgency")["controllerName","controllerAgencyName","controllerNumber","controllerStation"].forEach(f=>set(f,""));
+    if(name?.endsWith("Status")&&!attended(val(name))){
+      const k=name.slice(0,-6);set(contactName(k),"");
+      ["Number","Station","Phone"].forEach(f=>set(k+f,""));
     }
-    if (details.time && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(details.time)) {
-      status.textContent = "Enter a valid 24-hour time.";
-      return;
-    }
-    if (saveEvent()) document.querySelector('nav button[data-page="responders"]').click();
+    visibility();save();
+  }
+  form.addEventListener("input",e=>{if(e.target.tagName!=="SELECT"&&e.target.type!=="date")edit(e);});
+  form.addEventListener("change",e=>{if(e.target.tagName==="SELECT"||e.target.type==="date")edit(e);});
+  form.addEventListener("submit",e=>{
+    e.preventDefault();if(busy)return;
+    const issues=C.eventIssues(collect()).filter(x=>x!=="Enter an event number or address."||!(val("number")||val("address")));
+    if(issues.length){status.textContent=issues.join(" ");return;}
+    if(save())document.querySelector('nav button[data-page="responders"]').click();
   });
-
-  clear.addEventListener("click", () => {
-    if (reading || !confirm("Clear the current incident draft? This also clears its responders.")) return;
-    try {
-      localStorage.removeItem(storageKey);
-      form.reset();
-      restoreAgencies({});
-      role.value = "";
-      draftId = null;
-      pagerData = null;
-      renderPagerInfo();
-      form.hidden = true;
-      window.dispatchEvent(new Event("turnoutEventUpdated"));
-      status.textContent = "Draft cleared.";
-    } catch {
-      status.textContent = "Unable to clear the draft.";
-    }
-  });
-
-  loadEvent();
+  document.getElementById("clearEvent").onclick=()=>{
+    if(busy||!confirm("Clear the current draft and its responders? Saved turnouts will not be removed."))return;
+    try{
+      const old=draftId;localStorage.removeItem(key);++loadToken;reset();media=[];mediaError=false;showMedia();form.hidden=true;
+      window.dispatchEvent(new Event("turnoutEventUpdated"));status.textContent="Draft cleared.";
+      if(old)M.erase(M.draftKey(old)).catch(()=>{status.textContent="Draft cleared, but image storage could not be cleaned.";});
+    }catch{status.textContent="Unable to clear draft.";}
+  };
+  window.addEventListener("homeBrigadeUpdated",()=>{if(draftId&&roleSource==="pager"&&!busy){refreshRole();save();}});
+  window.TurnoutEvent={busy:()=>busy,mediaError:()=>mediaError,updateNotes:(id,notes,injuries)=>{
+    if(id!==draftId||busy)return false;
+    set("notes",notes);set("injuryNotes",injuries);return save();
+  }};
+  const old=C.read(key,{});
+  reset(old);
+  if(old.id||old.number||old.address){form.hidden=false;if(!draftId)save();const before=val("role");refreshRole();if(val("role")!==before)save();document.getElementById("eventWhen").textContent=C.when(collect());}
+  updateImages();
 })();
