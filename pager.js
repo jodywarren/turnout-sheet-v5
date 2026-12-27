@@ -2,7 +2,7 @@
 // never uploaded by this module. Results are suggestions, not confirmed facts.
 import {prepareOcrImage} from './ocr-image.js';
 import {readPreparedOcr} from './ocr-read.js';
-import {scorePagerCandidates} from './pager-score.js';
+import {scorePagerCandidates} from './pager-score.js?v=6500';
 
 const families={STRU:'Building fire',NSTR:'Other fire','G&S':'Grass or scrub fire',ALAR:'Alarm or smoke',RESC:'Rescue or medical',INCI:'Other incident'};
 const road='(?:STREET|ROAD|AVENUE|DRIVE|COURT|LANE|HIGHWAY|PLACE|WAY|CRESCENT|BOULEVARD|PARADE|CLOSE|TERRACE|CIRCUIT|RD|ST|AVE?|DR|CT|LN|HWY|PL|CR|BLVD|PDE|CL|TCE|CCT)';
@@ -27,7 +27,7 @@ export function parsePager(text, brigadeCode='CONN'){
   const event=p?.eventNumber || (idList.length===1?idList[0]:'');
   const date=dateISO(p?.pagerDate || s.match(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/)?.[0]);
   const time=p?.pagerTime || s.match(/\b(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b/)?.[0]?.slice(0,5)||'';
-  const area=p?.alertAreaCode || s.match(/\bALERT\s+([A-Z]{4}\d{1,2})\b/)?.[1]||'';
+  const area=p?.alertAreaCode || s.match(/\bALERT\s+([A-Z]{4}\d{1,2})\s+(?=(?:STRU|NSTR|ALAR|INCI|RESC|G&S)C[13]\b)/)?.[1]||'';
   const code=p?.incidentCode || s.match(/\b(?:STRU|NSTR|ALAR|INCI|RESC|G&S)C[13]\b/)?.[0]||'';
   const dispatch=families[code.slice(0,-2)]||'';
   // Work only with the message body, not the time/date or brigade banner.
@@ -64,7 +64,7 @@ export function parsePager(text, brigadeCode='CONN'){
   for(const m of unitText.matchAll(/\b(?:AFP|AFPR|FP|POLICE|AV|P\d{2}[A-Z]?|R\d{2}[A-Z]?|STHB1|LP63)\b/g))units.add(/^(AFP|AFPR|FP|POLICE)$/.test(m[0])?'Police':m[0]);
   if(area)units.add(area.slice(0,4));
   const status=/\bCANCEL RESPONSE NOT REQUIRED\b/.test(s)&&!scored.success?'Called off':'';
-  return {event,date,time,address,dispatch,dispatchCode:code?('Code '+code.slice(-1)):'',primary:area.slice(0,4),role:area?(area.slice(0,4)===brigadeCode.toUpperCase()?'Primary':'Support'):'',paged:[...units],raw,warning:idList.length>1?'More than one event was found. Check the job number and address.':event&&date&&event.slice(1,5)!==date.slice(2,4)+date.slice(5,7)?'Job number and pager date may not match. Check both.':'',status};
+  return {event,date,time,address,dispatch,alertAreaCode:area,incidentFamily:code.slice(0,-2),incidentCode:code,dispatchCode:code?('Code '+code.slice(-1)):'',primary:area.slice(0,4),role:area?(area.slice(0,4)===brigadeCode.toUpperCase()?'Primary':'Support'):'',paged:[...units],raw,warning:idList.length>1?'More than one event was found. Check the job number and address.':event&&date&&event.slice(1,5)!==date.slice(2,4)+date.slice(5,7)?'Job number and pager date may not match. Check both.':'',status};
 }
 export async function readScreenshot(file,onStatus){
   onStatus('Preparing screenshot…');
