@@ -56,21 +56,24 @@
     const attended=array(incident.attendance).filter(a=>a.status==="attended").map(a=>a.name);
     if(attended.length)details.push("Other brigades / agencies: "+attended.join(", "));
     const agencies=incident.agencies||{};
-    for(const [key,label] of [["police","Police"],["ambulance","AV"],["frv","FRV"],["ses","SES"],["other",text(agencies.other?.name)]]){
+    for(const [key,label] of [["police","Police"],["ambulance","AV"],["frv","FRV"],["ses","SES"],["council","Council"],["other",text(agencies.other?.name)]]){
       const a=agencies[key];if(!label||!a||!validStatus(a.status))continue;
-      const info=[key==="other"?text(a.contactName):text(a.name),text(a.station),text(a.number)?(key==="police"?"Badge ":"ID ")+text(a.number):"",text(a.phone)].filter(Boolean);
+      const info=[key==="council"?text(a.area):"",key==="other"?text(a.contactName):text(a.name),text(a.station),text(a.number)?(key==="police"?"Badge ":"ID ")+text(a.number):"",text(a.phone)].filter(Boolean);
       if(info.length||a.status==="Notified")details.push(label+": "+(info.length?info.join(", ")+(a.status==="Notified"?" (Notified)":""):a.status));
       else if(a.status==="Notified and attended"&&!attended.some(n=>n.toUpperCase()===label.toUpperCase()||(key==="ambulance"&&/ambulance/i.test(n))))details.push(label+": Attended");
     }
-    for(const [i,v] of array(incident.vehicles).entries()){
+    // Patient information is retained in the local draft for authorised reporting.
+    // Do not include patient identifiers in ordinary SMS or copied turnout reports.
+    if(attended.includes("Ambulance Victoria"))details.push(incident.noPatient?"AV: No patient / not applicable":"AV: "+array(incident.patients).length+" patient record(s) held locally");
+    for(const [i,v] of (incident.incidentKind==="mva"?array(incident.vehicles):[]).entries()){
       const vehicle=[v.make==="Other"?v.otherMake:v.make,v.model==="Other"||v.make==="Other"?v.otherModel:v.model,v.rego,v.state].filter(Boolean).join(" ");
       const driver=[text(v.driver),text(v.phone)].filter(Boolean).join(" ");
       if(vehicle||driver)details.push("MVA "+(i+1)+": "+[vehicle,driver?"Driver: "+driver:""].filter(Boolean).join(" | "));
     }
     const structure=[incident.structureType,incident.structureArea,incident.structureNotes].map(text).filter(Boolean);
-    if(structure.length)details.push("Structure: "+structure.join(" | "));
+    if(incident.incidentKind==="structure"&&structure.length)details.push("Structure: "+structure.join(" | "));
     const alarm=[incident.alarmType,incident.alarmZone,incident.alarmNotes].map(text).filter(Boolean);
-    if(alarm.length)details.push("Alarm: "+alarm.join(" | "));
+    if(incident.incidentKind==="alarm"&&alarm.length)details.push("Alarm: "+alarm.join(" | "));
     section("Further incident details",details);
     function shortMember(p,truck=false){
       const roles=[truck&&p.driver?"Driver":"",p.crewLeader?"CL":""].filter(Boolean);
@@ -98,7 +101,7 @@
     if(officer)brigadeResponse.push("OIC: "+officer.name+(officer.phone?" "+officer.phone:""));
     if(controller.agency)brigadeResponse.push("Incident controlled by "+[controller.agency==="Other"?controller.agencyName||"Other":controller.agency,controller.name,controller.station,controller.number].filter(Boolean).join(", "));
     section("Brigade response",brigadeResponse);
-    if(text(incident.injuryNotes))summary.push("Injury notes: "+text(incident.injuryNotes));
+    if(C.injured(current)&&text(current.injuryNotes??incident.injuryNotes))summary.push("Injury notes: "+text(current.injuryNotes??incident.injuryNotes));
     if(text(incident.notes))summary.push("Event notes: "+text(incident.notes));
     if(incident.debrief==="Yes")summary.push("Quick debrief held");else if(incident.debrief==="No")summary.push("Quick debrief not held");
     if(incident.aar==="Yes")summary.push("AAR required");else if(incident.aar==="No")summary.push("AAR not required");
@@ -153,37 +156,37 @@
   function memberName(member) {
     return [text(member.firstName), text(member.lastName)].filter(Boolean).join(" ");
   }
-  function resolveRecipients(incident, response, brigades, members) {
-    const empty = {brigade: null, primary: null, primaryMessage: "Select your brigade in Setup.", others: []};
-    if (!incident?.id || response?.draftId !== incident.id) return empty;
-    const brigade = array(brigades).find(b => (b.id || b.code) === response.brigadeId);
-    if (!brigade) return empty;
-    const registry = new Map(array(members).filter(m => m.id).map(m => [m.id, m]));
-    const nominated = registry.get(brigade.recipientId);
-    const makeRecipient = member => {
-      if (!member) return null;
-      const name = memberName(member);
-      const mobile = normaliseMobile(member.phone);
-      return name && mobile ? {id:member.id, name, mobile} : null;
+  // The pilot recipient rules are Captain + attending officers. Phone numbers
+  // come exclusively from the local member registry.
+  const officerNames=new Set(["pauldimartino","richielester","tylersmith","blakegrinterwest","jodytuuta","jodietuuta","jodiewarrentuuta"]);
+  const captainNames=new Set(["jodytuuta","jodietuuta","jodiewarrentuuta"]);
+  const nameKey=name=>String(name||"").toLowerCase().replace(/[^a-z]/g,"");
+  function resolveRecipients(incident,response,brigades,members){
+    const empty={brigade:null,primary:null,primaryMessage:"Captain's mobile not configured.",others:[]};
+    if(!incident?.id||response?.draftId!==incident.id)return empty;
+    const brigade=array(brigades).find(b=>(b.id||b.code)===response.brigadeId);
+    if(!brigade)return empty;
+    const registry=new Map(array(members).filter(m=>m.id).map(m=>[m.id,m]));
+    const makeRecipient=m=>{
+      if(!m)return null;
+      const name=memberName(m),mobile=normaliseMobile(m.phone);
+      return name?{id:m.id,name,mobile}:null;
     };
-    const primary = nominated?.brigadeId === (brigade.id || brigade.code) ? makeRecipient(nominated) : null;
-    const primaryMessage = primary ? "" : "Set a report recipient with a valid mobile number in Administration.";
-    const people = [
-      ...array(response.trucks).flatMap(t => array(t.crew)),
-      ...array(response.otherResponders?.direct),
-      ...array(response.otherResponders?.station)
-    ];
-    const seen = new Set(primary ? [primary.mobile] : []);
-    const others = [];
-    // Give the OIC first position, followed by other recorded responders.
-    people.sort((a,b) => Number(b.memberId === response.oicMemberId) - Number(a.memberId === response.oicMemberId));
-    for (const person of people) {
-      const recipient = makeRecipient(registry.get(person.memberId));
-      if (!recipient || recipient.id === primary?.id || seen.has(recipient.mobile)) continue;
-      seen.add(recipient.mobile);
-      others.push({...recipient, isOic:person.memberId === response.oicMemberId});
+    const nominated=registry.get(brigade.recipientId);
+    const isConn=/CONN/i.test(brigade.code||brigade.name||"");
+    const captain=isConn?(array(members).find(m=>m.brigadeId===(brigade.id||brigade.code)&&captainNames.has(nameKey(memberName(m))))||null):nominated;
+    const primary=makeRecipient(captain);
+    const primaryMessage=primary?.mobile?"":"Captain's mobile not configured in Administration.";
+    const people=[...array(response.trucks).flatMap(t=>array(t.crew)),...array(response.otherResponders?.direct)];
+    const seen=new Set(primary?[primary.id]:[]);
+    const others=[];
+    for(const p of people){
+      const m=registry.get(p.memberId),recipient=makeRecipient(m);
+      if(!recipient||!officerNames.has(nameKey(recipient.name))||seen.has(recipient.id))continue;
+      seen.add(recipient.id);others.push({...recipient,isOic:p.memberId===response.oicMemberId});
     }
-    return {brigade, primary, primaryMessage, others};
+    others.sort((a,b)=>Number(b.isOic)-Number(a.isOic)||a.name.localeCompare(b.name));
+    return {brigade,primary,primaryMessage,others};
   }
   function currentRecipients() {
     return resolveRecipients(read("turnoutDemoIncident", null),
@@ -194,72 +197,46 @@
     const number = normaliseMobile(mobile);
     return number && report ? "sms:" + number + "?body=" + encodeURIComponent(report) : "";
   }
-  function openSms(expected, primary, draftId, expectedReport) {
-    // Resolve again at the moment of use so stale names, numbers and incidents cannot be used.
-    const incident = read("turnoutDemoIncident", null);
-    const {report,warnings} = currentReport();
-    const recipients = currentRecipients();
-    const recipient = primary ? recipients.primary : recipients.others.find(r => r.id === expected.id);
-    if (C.sendIssues(incident,read("turnoutDemoResponse",null)).length || incident?.id !== draftId || !report || report !== expectedReport ||
-        !recipient || recipient.id !== expected.id || recipient.mobile !== expected.mobile ||
-        recipient.name !== expected.name) {
-      render();
-      status.textContent = "The report or recipient changed. Review it before opening SMS.";
-      return;
+  function openSms(expected, manual, draftId, expectedReport){
+    const incident=read("turnoutDemoIncident",null);
+    const {report}=currentReport();
+    const recipients=currentRecipients();
+    const recipient=manual?{name:"other brigade",mobile:normaliseMobile(expected.mobile)}:[recipients.primary,...recipients.others].filter(Boolean).find(r=>r.id===expected.id);
+    if(C.sendIssues(incident,read("turnoutDemoResponse",null)).length||incident?.id!==draftId||!report||report!==expectedReport||
+       !recipient?.mobile||recipient.mobile!==expected.mobile||(!manual&&recipient.name!==expected.name)){
+      render();status.textContent="Report or recipient changed. Review before opening SMS.";return;
     }
-    let prompt = "Open an SMS draft to " + recipient.name + "?\n\nUse fictional test details only. Check the recipient and message before sending.";
-    if (warnings.length) prompt += "\n\nThere are " + warnings.length + " items to review in this report.";
-    if (!window.confirm(prompt)) return;
-    try {
-      const uri = smsUri(recipient.mobile, report);
-      if (!uri) throw Error("Invalid SMS details");
-      status.textContent = "SMS draft requested for " + recipient.name + ". Check your Messages app. Nothing has been sent by Turnout Sheet.";
-      window.location.href = uri;
-    } catch {
-      status.textContent = "Unable to open SMS. Copy the report and use your phone's Messages app.";
-    }
+    if(!window.confirm("Open SMS to "+recipient.name+" ("+recipient.mobile+")?\n\nTest details only. Check recipient and message before sending."))return;
+    try{
+      const uri=smsUri(recipient.mobile,report);if(!uri)throw Error("Invalid SMS details");
+      status.textContent="SMS draft requested. Check Messages and press Send there. Nothing sent automatically.";
+      window.location.href=uri;
+    }catch{status.textContent="Unable to open SMS. Copy report into your phone's Messages app.";}
   }
-  function smsPanel(report, draftId) {
-    const recipients = currentRecipients();
-    const panel = element("div", undefined, "sms-panel");
-    panel.append(element("h3", "Send by SMS"),
-      element("p", "Test only. Use fictional details and a mobile number you have permission to test."));
-    const primary = recipients.primary;
-    panel.append(element("h4", recipients.brigade ? "Report recipient · " + recipients.brigade.name : "Report recipient"));
-    if (primary) {
-      panel.append(element("p", primary.name, "recipient-name"),
-        button("SMS to "+primary.name, () => openSms(primary, true, draftId, report)));
-    } else {
-      const send = button("SMS to brigade recipient", () => {});
-      send.disabled = true;
-      panel.append(element("p", recipients.primaryMessage), send);
+  function smsPanel(report,draftId,blocked){
+    const {primary,others,primaryMessage}=currentRecipients();
+    const panel=element("div",undefined,"sms-panel");
+    panel.append(element("h3","Send turnout report"));
+    const label=element("label","Officer / Captain");const select=element("select");select.id="smsMember";label.htmlFor=select.id;
+    const placeholder=element("option","Select recipient");placeholder.value="";select.append(placeholder);
+    const recipients=[primary,...others].filter(Boolean);
+    if(!primary){const o=element("option","Captain · number not configured");o.value="";o.disabled=true;select.append(o);}
+    for(const recipient of recipients){
+      const option=element("option",recipient.name+(recipient.id===primary?.id?" (Captain)":recipient.isOic?" (OIC)":"")+(recipient.mobile?"":" · no mobile"));
+      option.value=recipient.id;option.disabled=!recipient.mobile;select.append(option);
     }
-    panel.append(element("h4", "Send a separate copy"));
-    const oic=recipients.others.find(r=>r.isOic);
-    if(oic)panel.append(button("SMS to "+oic.name+" (OIC)",()=>openSms(oic,false,draftId,report)));
-    const label = element("label", "Responding member");
-    const select = element("select");
-    select.id = "smsMember";
-    label.htmlFor = select.id;
-    const placeholder = element("option", recipients.others.length ? "Select a member" : "No other members with a valid mobile");
-    placeholder.value = "";
-    select.append(placeholder);
-    for (const recipient of recipients.others) {
-      const option = element("option", recipient.name + (recipient.isOic ? " (OIC)" : ""));
-      option.value = recipient.id;
-      select.append(option);
-    }
-    select.disabled = !recipients.others.length;
-    const sendMember = button("SMS to selected member", () => {
-      const selected = recipients.others.find(r => r.id === select.value);
-      if (selected) openSms(selected, false, draftId, report);
-    });
-    sendMember.disabled = true;
-    select.addEventListener("change", () => {
-      sendMember.disabled = !recipients.others.some(r => r.id === select.value);
-    });
-    panel.append(label,select,sendMember,
-      element("p", "Your phone opens a message draft. You must press Send there. If the text does not appear, use Copy report and paste it into the message. Long reports may be split into multiple messages.", "sms-note"));
+    const send=button("Open SMS",()=>{const r=recipients.find(r=>r.id===select.value);if(r)openSms(r,false,draftId,report);});
+    send.disabled=true;
+    select.addEventListener("change",()=>{send.disabled=blocked||!recipients.find(r=>r.id===select.value)?.mobile;});
+    panel.append(label,select,send);
+    if(primaryMessage)panel.append(element("p",primaryMessage,"sms-note"));
+    const manual=element("details",undefined,"compact-details");manual.append(element("summary","Other brigade · enter phone number"));
+    const input=element("input");input.type="tel";input.placeholder="04XX XXX XXX";input.setAttribute("aria-label","Other brigade mobile number");input.autocomplete="off";
+    const sendManual=button("Open SMS to this number",()=>{const mobile=normaliseMobile(input.value);if(mobile)openSms({mobile},true,draftId,report);});sendManual.disabled=true;
+    input.addEventListener("input",()=>{sendManual.disabled=blocked||!normaliseMobile(input.value);});
+    manual.append(input,sendManual);panel.append(manual);
+    if(blocked)panel.append(element("p","Complete the red items above to enable SMS.","sms-note"));
+    panel.append(element("p","SMS opens a draft in Messages. You must press Send. If the message text does not appear, copy the report and paste it. Test only.","sms-note"));
     return panel;
   }
   // Saved turnouts are read-only report snapshots, separate from the active draft.
@@ -302,6 +279,7 @@
       brigade: text(brigade?.name),
       report,
       warnings: warnings.slice(),
+      patients: incident?.attendance?.some(a=>a.name==="Ambulance Victoria"&&a.status==="attended")&&!incident.noPatient?array(incident.patients).map(p=>({name:text(p.name),gender:text(p.gender),age:text(p.age)})):[],
       savedAt: now
     };
   }
@@ -332,13 +310,13 @@
       const items=await M.read(M.draftKey(expectedDraft));
       const signature=JSON.stringify(items.map(x=>[x.id,x.crop?.size||0]));
       const records=loadSaved(), index=records.findIndex(r=>sameRecord(r,record)), old=records[index];
-      if(old&&old.report===report&&JSON.stringify(old.warnings)===JSON.stringify(warnings)&&(old.mediaSignature||"[]")===signature){
+      if(old&&JSON.stringify(old.patients||[])===JSON.stringify(record.patients)&&old.report===report&&JSON.stringify(old.warnings)===JSON.stringify(warnings)&&(old.mediaSignature||"[]")===signature){
         feedback.textContent="This version is already saved.";return;
       }
       if((old||warnings.length)&&!confirm((old?"Update the saved copy? ":"")+(warnings.length?"There are "+warnings.length+" items to review. Save anyway?":"")))return;
       if(items.length){mediaKey="archive:"+crypto.randomUUID();await M.write(mediaKey,items);record.mediaKey=mediaKey;}
       record.mediaSignature=signature;
-      if(read("turnoutDemoIncident",null)?.id!==expectedDraft||currentReport().report!==report||
+      if(read("turnoutDemoIncident",null)?.id!==expectedDraft||JSON.stringify(read("turnoutDemoIncident",null)?.patients||[])!==JSON.stringify(incident.patients||[])||currentReport().report!==report||
          C.sendIssues(read("turnoutDemoIncident"),read("turnoutDemoResponse")).length||
          JSON.stringify((await M.read(M.draftKey(expectedDraft))).map(x=>[x.id,x.crop?.size||0]))!==signature){
         throw Error("Draft changed while saving.");
@@ -415,16 +393,21 @@
     preview.tabIndex = 0;
     preview.setAttribute("aria-label","Saved turnout report");
     archiveDetail.append(preview);
+    if(array(record.patients).length){
+      const patients=element("details",undefined,"compact-details");patients.append(element("summary","Patient records · local only"));
+      record.patients.forEach(p=>patients.append(element("p",[p.name,p.gender,p.age].filter(Boolean).join(" · "))));
+      archiveDetail.append(patients);
+    }
     if(record.mediaKey){
       const mediaArea=element("div"), pager=element("div",undefined,"local-images"), photos=element("div",undefined,"local-images");
-      mediaArea.append(element("h3","Original pager screenshot"),pager,element("h3","Incident photos"),photos);
+      mediaArea.append(element("h3","Original pager screenshot"),pager);
       archiveDetail.append(mediaArea);
       archiveMediaContainers.push(pager,photos);
       M.read(record.mediaKey).then(items=>{
         if(!mediaArea.isConnected||!archiveDialog.open)return;
-        M.render(pager,items,"pager");M.render(photos,items,"photo");
+        M.render(pager,items,"pager");if(items.some(x=>x.kind==="photo")){mediaArea.append(element("h3","Previously saved incident photos"),photos);M.render(photos,items,"photo");}
         if(!items.some(x=>x.kind==="pager"))pager.textContent="No screenshot saved.";
-        if(!items.some(x=>x.kind==="photo"))photos.textContent="No photos saved.";
+
       }).catch(()=>{mediaArea.textContent="Saved images could not be opened.";});
     }
     archiveDetail.append(
@@ -479,18 +462,16 @@
       buttons.append(button("Back to Event",()=>go("event")),button("Back to Responders",()=>go("responders")));
       missing.append(buttons);content.append(missing);
     }else content.append(element("p","Report ready to review.","report-ready"));
-    const notes=element("textarea"), injuries=element("textarea");
+    const notes=element("textarea");
     notes.id="sendEventNotes";notes.value=incident.notes||"";
-    injuries.id="sendInjuryNotes";injuries.value=incident.injuryNotes||"";
     const noteLabel=element("label","Event notes");noteLabel.htmlFor=notes.id;
-    const injuryLabel=element("label","Injury notes");injuryLabel.htmlFor=injuries.id;
     const saveNotes=button("Update notes",()=>{
-      if(!window.TurnoutEvent.updateNotes(incident.id,notes.value,injuries.value))status.textContent="Unable to update notes.";
+      if(!window.TurnoutEvent.updateNotes(incident.id,notes.value))status.textContent="Unable to update notes.";
       else status.textContent="Notes updated.";
     });
     saveNotes.disabled=true;
     const notePanel=element("details",undefined,"compact-details note-tab");
-    notePanel.append(element("summary","Edit notes"),noteLabel,notes,injuryLabel,injuries,saveNotes);content.append(notePanel);
+    notePanel.append(element("summary","Edit notes"),noteLabel,notes,saveNotes);content.append(notePanel);
     const preview = element("pre", report, "report-preview");
     preview.id = "reportPreview";
     preview.tabIndex = 0;
@@ -501,16 +482,22 @@
     saveFeedback.setAttribute("role","status");
     actions.append(button("Copy report", () => copyReport(report, preview)),
       button("Save turnout", () => saveCurrent(draftId, report, saveFeedback)),saveFeedback);
-    const sms=smsPanel(report,draftId);
+    const sms=smsPanel(report,draftId,Boolean(mandatory.length));
+    for(const b of actions.querySelectorAll("button"))b.disabled=Boolean(mandatory.length);
     content.append(preview);
-    if(!mandatory.length)content.append(actions,sms);
+    if(incident.attendance?.some(a=>a.name==="Ambulance Victoria"&&a.status==="attended")&&!incident.noPatient&&array(incident.patients).length){
+      const patientPanel=element("details",undefined,"compact-details");patientPanel.append(element("summary","Patient records · local only"));
+      incident.patients.forEach(p=>patientPanel.append(element("p",[p.name,p.gender,p.age].map(shown).join(" · "))));
+      content.append(patientPanel);
+    }
+    content.append(actions,sms);
     content.append(button("Saved turnouts",openArchive),button("Back to Responders",()=>go("responders")));
     function dirty(){
       saveNotes.disabled=false;actions.hidden=true;sms.hidden=true;
       status.textContent="Update notes before copying or sending.";
-      pendingNotes=()=>window.TurnoutEvent.updateNotes(incident.id,notes.value,injuries.value);
+      pendingNotes=()=>window.TurnoutEvent.updateNotes(incident.id,notes.value);
     }
-    notes.addEventListener("input",dirty);injuries.addEventListener("input",dirty);
+    notes.addEventListener("input",dirty);
   }
   window.TurnoutReport = Object.freeze({buildReport,currentReport,normaliseMobile,resolveRecipients,smsUri,makeSavedRecord,filterSaved});
   window.addEventListener("turnoutPageChanged",e=>{if(e.detail==="send")render();});
