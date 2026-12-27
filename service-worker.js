@@ -1,26 +1,26 @@
 // Static app files only. Never cache reports, contacts, map requests or screenshots.
 // For each release, change the cache version and match the script URLs in index.html.
 const CACHE_PREFIX = "turnout-sheet-v5-shell-";
-const CACHE_NAME = CACHE_PREFIX + "6.5.2";
+const CACHE_NAME = CACHE_PREFIX + "6.5.3";
 const base = self.registration.scope;
 const url = path => new URL(path, base).href;
 const home = url("./");
 const index = url("./index.html");
 const required = [
   "./index.html",
-  "./styles.css?v=6520",
-  "./core.js?v=6520",
-  "./media.js?v=6520",
+  "./styles.css?v=6530",
+  "./core.js?v=6530",
+  "./media.js?v=6530",
   "./vehicles.js?v=6500",
-  "./app.js?v=6520",
+  "./app.js?v=6530",
   "./setup.js",
   "./members.js",
   "./stations.js",
   "./appliances.js",
-  "./event.js?v=6520",
-  "./distance.js?v=6360",
-  "./responders.js?v=6520",
-  "./send.js?v=6520",
+  "./event.js?v=6530",
+  "./distance.js?v=6530",
+  "./responders.js?v=6530",
+  "./send.js?v=6530",
   "./install.js?v=6500",
   "./manifest.json?v=6500",
   "./icon-192.png?v=6500",
@@ -28,7 +28,7 @@ const required = [
 ].map(url);
 // The screenshot reader may still need its internet-hosted reading engine.
 const optional = [
-  "./pager.js?v=6520",
+  "./pager.js?v=6530",
   "./pager-parse.js?v=6500",
   "./pager-score.js?v=6500",
   "./ocr-image.js",
