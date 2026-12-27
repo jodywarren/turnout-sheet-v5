@@ -72,10 +72,11 @@
       if (!validCode(t.code)) warnings.push(name + ": response code not recorded.");
       if (kmLabel(t) === "Distance not recorded") warnings.push(name + ": distance not recorded.");
       if (array(t.crew).filter(p => p.driver === true).length !== 1) warnings.push(name + ": check driver selection.");
+      if (array(t.crew).filter(p => p.crewLeader === true).length > 1) warnings.push(name + ": check CL selection.");
     });
 
     const confirmedOfficer=C.officer(incident,current);
-    const lines = [C.title(incident)||"Turnout Sheet",text(incident.address),C.when(incident),text(incident.number),validRole(incident.role)?incident.role:"",officer?"OIC: "+officer.name+(confirmedOfficer?.phone?" "+confirmedOfficer.phone:""):""].filter(Boolean);
+    const lines = [text(incident.controlName)?"Control: "+text(incident.controlName):"",C.title(incident)||"Turnout Sheet",text(incident.address),C.when(incident),text(incident.number),validRole(incident.role)?incident.role:"",text(incident.weather)?"Weather: "+text(incident.weather):"",officer?"OIC: "+officer.name+(confirmedOfficer?.phone?" "+confirmedOfficer.phone:""):""].filter(Boolean);
     const addSection=(heading,items)=>{if(items.length)lines.push("",heading,...items);};
     function shortMember(p) {
       const flags=[p.baUsed?"BA":"",p.injuryReported?"Injured":""].filter(Boolean);
@@ -105,6 +106,10 @@
       const driver=[text(v.driver),text(v.phone)].filter(Boolean).join(" ");
       if(details||driver) lines.push("","Vehicle "+(i+1)+": "+details,...(driver?["Driver: "+driver]:[]));
     });
+    const structure=[incident.structureType,incident.structureArea,incident.structureNotes].map(text).filter(Boolean);
+    if(structure.length)lines.push("","Structure: "+structure.join(" | "));
+    const alarm=[incident.alarmType,incident.alarmZone,incident.alarmNotes].map(text).filter(Boolean);
+    if(alarm.length)lines.push("","Alarm: "+alarm.join(" | "));
     if(text(incident.notes))lines.push("","Event notes: "+text(incident.notes));
     return {report:lines.join("\n"),warnings};
   }
