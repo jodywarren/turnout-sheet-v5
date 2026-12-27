@@ -158,3 +158,79 @@ button:disabled { opacity:.55; cursor:not-allowed; }
 #responders .oic-choice { min-height:44px; }
 #administration { max-height:85vh; overflow-y:auto; }
 #closeAdministration { width:100%; }
+
+/* Low-light and wet-glove layout. Only the control, OIC and navigation
+   remain fixed; branding and setup scroll out of the way. */
+.topbar { box-shadow: 0 2px 6px #0003; }
+#incidentHeader { padding: 5px 12px; display:flex; align-items:center; gap:8px; background:#182832; }
+#incidentHeader label { font-weight:800; font-size:1rem; flex:none; }
+#controlName { width:100%; min-width:0; min-height:44px; border:1px solid #91a4b1; border-radius:6px; background:#253d4b; color:white; font:inherit; font-size:1rem; padding:8px 10px; }
+#controlName::placeholder { color:#c5d5df; }
+#oicHeader { background:#244b39; display:flex; align-items:center; gap:8px; justify-content:space-between; padding:5px 12px; min-height:38px; }
+#oicName { font-weight:800; min-width:0; overflow-wrap:anywhere; }
+#oicPhone { color:white; font-size:.85rem; white-space:nowrap; padding:5px 0; }
+nav button { min-height:48px; }
+body.dark { --border:#788a98; }
+body.dark nav button.active { color:#ffb4ad; border-bottom-color:#ff8e81; }
+#eventForm .event-summary { border:2px solid var(--border); border-radius:8px; padding:4px 12px; }
+.event-summary > div { display:flex; justify-content:space-between; align-items:center; min-height:44px; gap:12px; }
+.event-summary > div + div { border-top:1px solid var(--border); }
+.event-summary strong { text-align:right; font-size:1.05rem; }
+.summary-label { color:var(--text); font-weight:bold; }
+#eventForm #eventWhen { margin:0; }
+.compact-details { border:1px solid var(--border); border-radius:8px; margin:12px 0; padding:0 12px; }
+.compact-details > summary { padding:13px 0; min-height:44px; font-weight:700; cursor:pointer; }
+.compact-details[open] { padding-bottom:12px; }
+.incident-type-tabs { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:6px; margin-top:10px; }
+#event .incident-type-tabs button { background:var(--surface); color:var(--text); border:2px solid var(--border); padding:12px 5px; min-height:48px; margin:0; }
+#event .incident-type-tabs button[aria-expanded=true] { background:#254f40; color:white; border-color:#254f40; }
+#event .incident-type-tabs button.has-details::after { content:" ✓"; }
+#event .incident-type-panel { background:var(--surface); margin-top:6px; }
+#responders .truck-card { border:2px solid var(--border); margin:12px 0; border-radius:10px; }
+#responders .truck-title { padding:10px; gap:8px; background:#263e4c; }
+#responders .truck-title strong { font-size:1rem; }
+#responders .truck-title button { font-size:.86rem; padding:9px; min-height:44px; flex-shrink:0; }
+#responders .inactive-truck .truck-title { background:#324955; }
+#responders .inactive-hint { margin:0; padding:10px 12px; font-size:.92rem; font-weight:bold; }
+#responders .truck-fields { padding:10px; }
+#responders .crew-section { border:0; margin:0; padding:0; }
+#responders .crew-slots { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+#responders .role-slot { min-height:64px; border:2px solid var(--border); text-align:left; padding:8px; }
+#responders .role-slot span { display:block; font-size:.78rem; font-weight:800; margin-bottom:4px; }
+#responders .role-slot strong { display:block; font-size:1rem; line-height:1.2; overflow-wrap:anywhere; }
+#responders .role-slot.assigned { background:#1d593d; border-color:#1d593d; color:white; }
+#responders .crew-row { background:var(--background); border:1px solid var(--border); border-radius:8px; padding:9px; margin:8px 0; }
+#responders .crew-name { margin-bottom:7px; }
+#responders .crew-name strong { font-size:1rem; }
+#responders .crew-name button { padding:6px 8px; min-height:44px; font-size:.77rem; }
+#responders .member-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
+#responders .member-tabs button { padding:5px 0; font-size:clamp(.72rem,3.1vw,.88rem); min-height:44px; border:1px solid var(--border); font-weight:800; }
+#responders .member-tabs button[aria-pressed=true] { color:white; background:#246b42; border-color:#246b42; box-shadow:inset 0 -3px 0 #fff8; }
+#responders .member-tabs .injury-flag[aria-pressed=true] { background:#b52a27; border-color:#b52a27; }
+#responders .member-tabs .oic-choice[aria-pressed=true] { background:#9c5206; border-color:#9c5206; }
+#responders .member-tabs .role-choice[aria-pressed=true] { background:#1f5594; border-color:#1f5594; }
+#responders .attendance-panel .member-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#responders .add-crew { width:100%; min-height:48px; background:#246b42; color:white; border-color:#246b42; margin-top:7px; }
+#responders .member-picker { padding:10px 0; scroll-margin-top:151px; }
+#responders .member-picker .crew-results { max-height:360px; }
+#responders .member-picker .crew-suggestion { min-height:48px; }
+#responders .member-picker > button { width:100%; }
+#responders .attendance-panel summary { font-weight:800; min-height:44px; padding:8px 0; cursor:pointer; }
+#responders .response-details { margin-bottom:0; font-size:.92rem; }
+#responders .extra-appliances button { width:100%; margin:5px 0; }
+#responders .brigade-line { margin:0; font-weight:bold; }
+#eventStatus, #responderStatus { scroll-margin-top:160px; }
+@media(max-width:480px) {
+  main { padding:9px; }
+  main > section { padding:10px; }
+  #responders .truck-fields { padding:7px; }
+  #responders .crew-row { padding:7px; }
+  #responders .member-tabs { gap:3px; }
+  #controlName { min-height:44px; font-size:16px; }
+}
+@media(max-width:340px) {
+  #responders .member-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+
+#responders .member-tabs button[aria-pressed=true] { position:relative; }
+#responders .member-tabs button[aria-pressed=true]::after { content:"✓"; position:absolute; right:3px; top:2px; font-size:10px; line-height:1; }
