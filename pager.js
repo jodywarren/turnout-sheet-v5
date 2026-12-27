@@ -1,7 +1,7 @@
 // Screenshot reading and pager interpretation. Data is read in the browser,
 // never uploaded by this module. Results are suggestions, not confirmed facts.
 import {prepareOcrImage} from './ocr-image.js';
-import {readPreparedOcr} from './ocr-read.js';
+import {readPreparedOcr} from './ocr-read.js?v=6520';
 import {scorePagerCandidates} from './pager-score.js?v=6500';
 
 const families={STRU:'Building fire',NSTR:'Other fire','G&S':'Grass or scrub fire',ALAR:'Alarm or smoke',RESC:'Rescue or medical',INCI:'Other incident'};
@@ -59,26 +59,62 @@ export function parsePager(text, brigadeCode='CONN'){
   }
   // Only use explicit resource tokens after the address. In particular, do
   // not interpret CREEK or HIGH STREET as a brigade.
-  const units=new Set();
+  const units=new Set(p?.sceneUnits||[]);
+  for(const token of s.matchAll(/\b(?:CGROV|CFRES|CMTDU|CCONN|MTDU|AFP|AFPR|AV|FRV|SES)\b/g)){const code=token[0];units.add(/^(AFP|AFPR)$/.test(code)?'Police':/^C[A-Z]{4}$/.test(code)?code.slice(1):code);}
   for(const m of unitText.matchAll(/\bC([A-Z]{4})\b/g))units.add(m[1]);
   for(const m of unitText.matchAll(/\b(?:AFP|AFPR|FP|POLICE|AV|P\d{2}[A-Z]?|R\d{2}[A-Z]?|STHB1|LP63)\b/g))units.add(/^(AFP|AFPR|FP|POLICE)$/.test(m[0])?'Police':m[0]);
   if(area)units.add(area.slice(0,4));
   const status=/\bCANCEL RESPONSE NOT REQUIRED\b/.test(s)&&!scored.success?'Called off':'';
-  return {event,date,time,address,dispatch,alertAreaCode:area,incidentFamily:code.slice(0,-2),incidentCode:code,dispatchCode:code?('Code '+code.slice(-1)):'',primary:area.slice(0,4),role:area?(area.slice(0,4)===brigadeCode.toUpperCase()?'Primary':'Support'):'',paged:[...units],raw,warning:idList.length>1?'More than one event was found. Check the job number and address.':event&&date&&event.slice(1,5)!==date.slice(2,4)+date.slice(5,7)?'Job number and pager date may not match. Check both.':'',status};
+  return {event,date,time,address,dispatch,alertAreaCode:area,incidentFamily:code.slice(0,-2),incidentCode:code,dispatchCode:code?('Code '+code.slice(-1)):'',primary:area.slice(0,4),role:area?(area.slice(0,4)===brigadeCode.toUpperCase()?'Primary':'Support'):'',paged:[...units],raw,messageText:source,warning:idList.length>1?'More than one event was found. Check the job number and address.':event&&date&&event.slice(1,5)!==date.slice(2,4)+date.slice(5,7)?'Job number and pager date may not match. Check both.':'',status};
+}
+// Crop the actual original pixels using OCR line locations. Never fabricate
+// or substitute a reconstructed message. When there is no reliable rectangle,
+// the interface keeps the original under a separate reveal control.
+export function cropRect(lines, parsed, pass, prepared){
+  if(!parsed?.event||!Array.isArray(lines)||!lines.length||!pass?.width||!pass?.height)return null;
+  const sorted=lines.slice().sort((a,b)=>a.top-b.top||a.left-b.left);
+  const eventIndex=sorted.findIndex(l=>String(l.text).toUpperCase().replace(/\s/g,"").includes(parsed.event));
+  if(eventIndex<0)return null;
+  let header=-1;
+  for(let i=eventIndex;i>=0;i--)if(/\bEMERGEN(?:CY|CV)\b/i.test(sorted[i].text)){header=i;break;}
+  if(header<0)return null;
+  if(!sorted.slice(header,eventIndex+1).some(l=>/\bALERT\b/i.test(l.text)))return null;
+  let end=eventIndex;
+  for(let i=eventIndex+1;i<sorted.length;i++){
+    const l=sorted[i],prev=sorted[end];
+    if(/\b(?:EMERGENCY|EMERGENCV|NON.EMERGENCY|RE:\s*EVENT)\b/i.test(l.text))break;
+    if(l.top-prev.bottom>Math.max(8,(prev.bottom-prev.top)*1.8))break;
+    if(!/\b(?:C[A-Z]{4}|AFP|AFPR|AV|MTDU|CONN|GROV|FRES|P\d{2}|R\d{2})\b/i.test(l.text))break;
+    end=i;
+  }
+  const group=sorted.slice(header,end+1);
+  const origin=pass.key.startsWith("emergencytrim")?prepared.crop:{x:0,y:Math.floor(prepared.source.height*.08),width:prepared.source.width,height:Math.floor(prepared.source.height*.84)};
+  const sx=origin.width/pass.width,sy=origin.height/pass.height;
+  const pad=Math.max(10,Math.round(prepared.source.width*.025));
+  const left=Math.max(0,Math.floor(origin.x+Math.min(...group.map(l=>l.left))*sx-pad));
+  const top=Math.max(0,Math.floor(origin.y+Math.min(...group.map(l=>l.top))*sy-pad));
+  const right=Math.min(prepared.source.width,Math.ceil(origin.x+Math.max(...group.map(l=>l.right))*sx+pad));
+  const bottom=Math.min(prepared.source.height,Math.ceil(origin.y+Math.max(...group.map(l=>l.bottom))*sy+pad));
+  if(right-left<prepared.source.width*.25||bottom-top<20||bottom-top>prepared.source.height*.95)return null;
+  return {x:left,y:top,width:right-left,height:bottom-top};
+}
+async function makeCrop(prepared,rect){
+  if(!rect)return null;
+  const canvas=document.createElement("canvas");canvas.width=rect.width;canvas.height=rect.height;
+  canvas.getContext("2d").drawImage(prepared.originalCanvas,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
+  return new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
 }
 export async function readScreenshot(file,onStatus){
-  onStatus('Preparing screenshot…');
+  onStatus("Preparing screenshot…");
   const prepared=await prepareOcrImage(file);
-  const c=prepared.originalCanvas;
-  // Keep a reduced copy for this device, not the original huge image.
-  const ratio=Math.min(1,1400/Math.max(c.width,c.height));
-  const preview=document.createElement('canvas');preview.width=Math.round(c.width*ratio);preview.height=Math.round(c.height*ratio);
-  preview.getContext('2d').drawImage(c,0,0,preview.width,preview.height);
-  const screenshot=preview.toDataURL('image/jpeg',.8);
-  onStatus('Reading pager message…');
+  onStatus("Reading pager message…");
   try{
     await loadOcr();
-    const result=await readPreparedOcr(prepared,{onProgress:()=>onStatus('Reading pager message…')});
-    return {text:result.best?.rawText||'',screenshot};
-  }catch(error){return {text:'',screenshot,error:String(error.message||error)};}
+    const result=await readPreparedOcr(prepared,{onProgress:()=>onStatus("Reading pager message…")});
+    const best=result.best, text=best?.rawText||"";
+    const parsed=parsePager(text,"");
+    const rect=cropRect(best?.lines,parsed,best,prepared);
+    const crop=await makeCrop(prepared,rect).catch(()=>null);
+    return {text,crop};
+  }catch(error){return {text:"",crop:null,error:String(error.message||error)};}
 }
