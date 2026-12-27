@@ -6,7 +6,7 @@ function showPage(pageName) {
   const e = C.read("turnoutDemoIncident"), r = C.read("turnoutDemoResponse");
   let issues = [];
   if (pageName !== "event") {
-    if(window.TurnoutEvent?.busy()){pageName="event";issues=["Wait until the screenshot or photos finish saving."];}
+    if(window.TurnoutEvent?.busy()){pageName="event";issues=["Wait until the screenshot finishes saving."];}
     else if(!e?.id){pageName="event";issues=["Start an event first."];}
   }
   pages.forEach(page => page.hidden = page.id !== pageName);
@@ -49,6 +49,15 @@ document.getElementById("openAdministration").addEventListener("click",()=>{setu
 document.getElementById("closeAdministration").addEventListener("click",()=>{admin.close();refreshHome();setup.showModal();});
 function refreshHeader() {
   const e = C.read("turnoutDemoIncident"), r = C.read("turnoutDemoResponse");
+  const eventReady=C.eventIssues(e).length===0;
+  const respondersReady=C.responseIssues(e,r).length===0;
+  const ready={event:eventReady,responders:respondersReady,send:eventReady&&respondersReady};
+  for(const tab of tabs){
+    const done=ready[tab.dataset.page];
+    tab.classList.toggle("tab-complete",done);tab.classList.toggle("tab-attention",!done);
+    const label=({event:"Event",responders:"Responders",send:"Send"})[tab.dataset.page];
+    tab.textContent=label+(done?" ✓":"");tab.setAttribute("aria-label",label+(done?", complete":", needs attention"));
+  }
   const incident = document.getElementById("incidentHeader");
   const shown = Boolean(e?.id || !document.getElementById("eventForm").hidden);
   incident.hidden = !shown;
@@ -70,7 +79,7 @@ function refreshHeader() {
   h.hidden = !shown;
   h.classList.toggle("confirmed",Boolean(o));
 }
-["turnoutManualOpened","turnoutEventUpdated","turnoutResponseUpdated","membersUpdated","brigadesUpdated","homeBrigadeUpdated"].forEach(ev=>window.addEventListener(ev,refreshHeader));
+["turnoutManualOpened","turnoutEventUpdated","turnoutResponseUpdated","membersUpdated","brigadesUpdated","homeBrigadeUpdated","stationsUpdated","appliancesUpdated"].forEach(ev=>window.addEventListener(ev,refreshHeader));
 window.addEventListener("brigadesUpdated",()=>{refreshHome();window.dispatchEvent(new Event("homeBrigadeUpdated"));});
 setTheme(localStorage.getItem("turnoutTheme") === "dark");
 refreshHome();
