@@ -19,7 +19,7 @@ function showPage(pageName) {
   window.scrollTo(0,0);
   window.dispatchEvent(new CustomEvent("turnoutPageChanged",{detail:pageName}));
   if (issues.length) {
-    if(pageName === "event") document.getElementById("eventForm").hidden = false;
+    if(pageName === "event") { document.getElementById("eventForm").hidden = false; if(issues.some(x=>/Primary or Support|valid time/.test(x))) document.getElementById("eventCorrections").open=true; refreshHeader(); }
     document.getElementById(pageName === "event" ? "eventStatus" : "responderStatus").textContent = issues.join(" ");
   }
 }
@@ -51,14 +51,19 @@ document.getElementById("closeAdministration").addEventListener("click",()=>{adm
 function refreshHeader() {
   const e = C.read("turnoutDemoIncident"), r = C.read("turnoutDemoResponse");
   const incident = document.getElementById("incidentHeader");
-  incident.textContent = e?.id ? [C.title(e),e.address,C.when(e)].filter(Boolean).join(" · ") : "";
-  incident.hidden = !incident.textContent;
+  const shown = Boolean(e?.id || !document.getElementById("eventForm").hidden);
+  incident.hidden = !shown;
+  const input = document.getElementById("controlName");
+  if(document.activeElement !== input && input.value !== (e?.controlName || "")) input.value = e?.controlName || "";
   const o = C.officer(e,r);
-  const h = document.getElementById("oicHeader");
-  h.textContent = e?.id ? (o ? "OIC: "+o.name+" "+(o.phone || "(mobile not recorded)") : "OIC: Not selected") : "";
-  h.hidden = !h.textContent;
+  const h = document.getElementById("oicHeader"), name=document.getElementById("oicName"), phone=document.getElementById("oicPhone");
+  name.textContent = o ? "OIC: "+o.name : "OIC: Not selected";
+  phone.hidden = !o?.phone;
+  phone.textContent = o?.phone || "";
+  if(o?.phone) phone.href = "tel:"+o.phone.replace(/[^+0-9]/g,""); else phone.removeAttribute("href");
+  h.hidden = !shown;
 }
-["turnoutEventUpdated","turnoutResponseUpdated","membersUpdated","brigadesUpdated","homeBrigadeUpdated"].forEach(ev=>window.addEventListener(ev,refreshHeader));
+["turnoutManualOpened","turnoutEventUpdated","turnoutResponseUpdated","membersUpdated","brigadesUpdated","homeBrigadeUpdated"].forEach(ev=>window.addEventListener(ev,refreshHeader));
 window.addEventListener("brigadesUpdated",()=>{refreshHome();window.dispatchEvent(new Event("homeBrigadeUpdated"));});
 setTheme(localStorage.getItem("turnoutTheme") === "dark");
 refreshHome();
