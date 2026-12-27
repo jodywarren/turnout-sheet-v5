@@ -333,3 +333,42 @@ button, select, input, textarea { border-radius:6px; }
 #responders .driver-needed { background:var(--attention); color:white; padding:7px 10px; font-size:.85rem; font-weight:bold; margin:0 0 6px; border-radius:0; }
 #eventForm .field-filled { border:2px solid var(--confirmed); }
 #eventForm .field-needed { border:2px solid var(--attention); }
+
+/* v6.5.3: completion cues, compact operational forms, large touch targets. */
+#controlDisplay { font-size:clamp(1.35rem,5vw,1.9rem); font-weight:900; line-height:1.15; }
+#controlLabel { font-size:1.1rem; }
+nav button.tab-attention { color:var(--attention); border-bottom:3px solid var(--attention); }
+nav button.tab-complete { color:var(--confirmed); border-bottom:3px solid var(--confirmed); }
+nav button.tab-attention.active { background:var(--attention); color:white; }
+nav button.tab-complete.active { background:var(--confirmed); color:white; }
+body.dark nav button.tab-attention:not(.active) { color:#ffb8b8; }
+body.dark nav button.tab-complete:not(.active) { color:#b1e4c4; }
+#pagerSummary { display:block; font-size:.95rem; padding:7px 12px; }
+#eventRoleText { display:block; margin:0; }
+#event .incident-type-choice { margin:10px 0; padding:5px; border-radius:6px; }
+#event .incident-type-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+#event .incident-type-tabs button { width:100%; min-height:48px; margin:0; color:#fff; background:var(--attention); border:1px solid #ffffff9c; }
+#event .incident-type-choice.confirmed { padding:0; border-radius:0; }
+#event #incidentTypeLocked { margin:0; }
+#event .confirm-choice:not(.confirmed) { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr); }
+#event .confirm-choice:not(.confirmed) button { width:100%; min-height:48px; }
+#event .agency-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:8px 0; }
+#event .agency-options button { min-height:48px; margin:0; }
+#event .agency-contact { margin-top:8px; }
+#event .agency-contact > .agency-fields,#event .note-tab[open] textarea { background:var(--surface); color:var(--text); }
+#event .agency-fields { border-radius:0 0 5px 5px; padding:8px; }
+#event .patient-card { border:1px solid var(--border); padding:10px; margin:8px 0; }
+#event .patient-card label { margin:8px 0 4px; }
+#event .no-patient { display:flex!important; align-items:center; gap:8px; }
+#event .no-patient input { width:24px!important; min-height:24px!important; flex:none; }
+#event .prompt { padding:10px; font-size:.9rem; font-weight:bold; }
+#responders .no-response-choice { display:block; width:calc(100% - 12px); margin:0 6px 6px; background:transparent; border:1px solid #ffffff80; color:white; min-height:44px; font-size:.85rem; }
+#responders .not-responding-truck .inactive-code-row { display:flex; justify-content:space-between; }
+#responders .not-responding-truck button { background:transparent; min-width:44px; }
+#responders .injury-notes { padding:10px; margin:12px 0; border-radius:6px; }
+#responders .injury-notes textarea,#send .sms-panel input { width:100%; min-height:48px; box-sizing:border-box; padding:10px; color:var(--text); background:var(--surface); font:inherit; border:1px solid var(--border); border-radius:6px; }
+#responders .injury-notes textarea { min-height:96px; }
+.missing-report { background:var(--attention); color:#fff; border:2px solid var(--attention); padding:12px; margin:12px 0; border-radius:0; }
+.missing-report ul { padding-left:20px; margin:8px 0 0; }
+.missing-report li { margin:5px 0; }
+#send button:disabled { opacity:.5; cursor:not-allowed; }
