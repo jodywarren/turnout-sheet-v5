@@ -9,11 +9,14 @@
   let distanceJobs = new Map();
   let distanceResults = new Map();
   let distanceNotes = new Map();
+  const openResponseDetails=new Set();
+  const openAttendance=new Set();
 
   function resetDistanceTools() {
     distanceJobs.clear();
     distanceResults.clear();
     distanceNotes.clear();
+    openResponseDetails.clear();
   }
 
   function read(key, fallback) {
@@ -72,6 +75,7 @@
     let notice = "";
     if (state?.draftId !== next.id) {
       resetDistanceTools();
+      openAttendance.clear();
       state = saved?.draftId === next.id && Array.isArray(saved.trucks)
         ? saved
         : { draftId: next.id, brigadeId: "", address: next.address || "", trucks: [] };
@@ -106,78 +110,67 @@
       String(member.lastName || "")).trim();
   }
 
-  // Positive observations only: an unmarked flag means not recorded,
-  // rather than a confirmed negative.
-  function renderMemberFlags(person) {
-    const flags = element("div", undefined, "code-row member-flags");
-    flags.setAttribute("role", "group");
-    flags.setAttribute("aria-label", person.name + " BA use and injury");
-    [
-      ["BA used", "baUsed", "ba-flag"],
-      ["Injury reported", "injuryReported", "injury-flag"]
-    ].forEach(([label, key, className]) => {
-      const control = button(label, () => {
-        const previous = person[key];
-        const active = previous !== true;
-        person[key] = active;
-        if (save(person.name + ": " + label + (active ? " recorded." : " cleared."))) {
-          control.setAttribute("aria-pressed", String(active));
-        } else {
-          if (previous === undefined) delete person[key];
-          else person[key] = previous;
-        }
+  // All member controls use one row. Flags are positive observations only.
+  function renderMemberFlags(person,truck=null) {
+    const flags=element("div",undefined,"member-tabs");
+    flags.setAttribute("role","group");
+    flags.setAttribute("aria-label",person.name+" roles and flags");
+    for(const [label,key,cls] of [["BA","baUsed","ba-flag"],["Injured","injuryReported","injury-flag"]]){
+      const b=button(label,()=>{
+        const previous=person[key];
+        person[key]=previous!==true;
+        if(save(person.name+": "+label+(person[key]?" selected.":" cleared.")))b.setAttribute("aria-pressed",String(person[key]));
+        else if(previous===undefined)delete person[key];else person[key]=previous;
       });
-      control.className = className;
-      control.setAttribute("aria-label", label + " for " + person.name);
-      control.setAttribute("aria-pressed", String(person[key] === true));
-      flags.append(control);
-    });
+      b.className=cls;
+      b.setAttribute("aria-label",label+" for "+person.name);
+      b.setAttribute("aria-pressed",String(person[key]===true));
+      flags.append(b);
+    }
+    flags.append(renderOicButton(person));
+    if(truck)for(const [label,key] of [["Driver","driver"],["CL","crewLeader"]]){
+      const b=button(label,()=>{
+        const active=person[key]!==true;
+        window.TurnoutCore.setTruckRole(crewOf(truck),person.memberId,key,active);
+        const ok=save();
+        render(ok?(active?person.name+" selected as "+label+".":label+" cleared."):"Unable to save responders.");
+      });
+      b.className="role-choice";
+      b.setAttribute("aria-label",label+" for "+person.name);
+      b.setAttribute("aria-pressed",String(person[key]===true));
+      flags.append(b);
+    }
     return flags;
   }
-
-  function renderCrew(truck, members, brigadeMap, paged) {
-    const area = element("div", undefined, "crew-section");
-    const crew = crewOf(truck);
-    area.append(element("h3", "Crew"));
-
-    if (!crew.length) area.append(element("p", "No crew added."));
-
-    crew.forEach(person => {
-      const row = element("div", undefined, "crew-row");
-      const top = element("div", undefined, "crew-name");
-      const name = element("strong", person.name);
-      const remove = button("Remove", () => {
-        if (!confirm("Remove " + person.name + " from " + truck.name + "?")) return;
-        truck.crew = crewOf(truck).filter(p => p.memberId !== person.memberId);
-        const ok = save();
-        render(ok ? "Crew member removed." : "Unable to save responders on this device.");
+  function renderCrew(truck,members,brigadeMap,paged) {
+    const area=element("div",undefined,"crew-section");
+    const crew=crewOf(truck);
+    const slots=element("div",undefined,"crew-slots");
+    let requestRole=()=>{};
+    for(const [key,label] of [["driver","Driver"],["crewLeader","CL"]]){
+      const assigned=crew.find(p=>p[key]===true);
+      const slot=button("",()=>requestRole(key));
+      slot.className="role-slot"+(assigned?" assigned":"");
+      slot.setAttribute("aria-label",(assigned?"Change ":"Select ")+label+" for "+truck.name);
+      slot.append(element("span",label),element("strong",assigned?.name||"Select"));
+      slots.append(slot);
+    }
+    area.append(slots,element("h3","Crew ("+crew.length+")"));
+    if(!crew.length)area.append(element("p","No members added.", "empty-crew"));
+    crew.slice().sort((a,b)=>Number(Boolean(b.driver))-Number(Boolean(a.driver))||Number(Boolean(b.crewLeader))-Number(Boolean(a.crewLeader))||a.name.localeCompare(b.name)).forEach(person=>{
+      const row=element("div",undefined,"crew-row");
+      const top=element("div",undefined,"crew-name");
+      const remove=button("Remove",()=>{
+        if(!confirm("Remove "+person.name+" from "+truck.name+"?"))return;
+        truck.crew=crewOf(truck).filter(p=>p.memberId!==person.memberId);
+        const ok=save();render(ok?"Crew member removed.":"Unable to save responders.");
       });
-      remove.setAttribute("aria-label", "Remove " + person.name + " from " + truck.name);
-      top.append(name, remove);
-      const roles = element("div", undefined, "code-row crew-roles");
-      roles.setAttribute("role", "group");
-      roles.setAttribute("aria-label", person.name + " roles");
-
-      [["Driver", "driver"], ["Crew leader", "crewLeader"]].forEach(([label, key]) => {
-        const roleButton = button(label, () => {
-          const activate = !person[key];
-          if (activate) crewOf(truck).forEach(p => { p[key] = false; });
-          person[key] = activate;
-          const ok = save();
-          render(ok
-            ? (activate ? person.name + " selected as " + label.toLowerCase() + "."
-              : label + " cleared.")
-            : "Unable to save responders on this device.");
-        });
-        roleButton.setAttribute("aria-pressed", String(Boolean(person[key])));
-        roles.append(roleButton);
-      });
-      roles.append(renderOicButton(person));
-      row.append(top, roles, renderMemberFlags(person));
+      remove.setAttribute("aria-label","Remove "+person.name+" from "+truck.name);
+      top.append(element("strong",person.name),remove);
+      row.append(top,renderMemberFlags(person,truck));
       area.append(row);
     });
-
-    addMemberPicker(area, { kind: "truck", truck }, members, brigadeMap, paged);
+    requestRole=addMemberPicker(area,{kind:"truck",truck},members,brigadeMap,paged);
     return area;
   }
 
@@ -243,16 +236,27 @@
 
   function addMemberPicker(area, group, members, brigadeMap, paged) {
     const truck = group.truck;
-    const searchLabel = element("label", truck ? "Add crew member" : "Add member");
-    const search = element("input");
-    search.id = truck ? "crew-search-" + truck.id : "attendance-search-" + group.kind;
-    searchLabel.htmlFor = search.id;
-    search.type = "search";
-    search.autocomplete = "off";
-    search.placeholder = "Start typing a name";
-    const results = element("div", undefined, "crew-results");
-    results.hidden = true;
-    area.append(searchLabel, search, results);
+    let roleMode="";
+    const picker=element("div",undefined,"member-picker");
+    picker.hidden=true;
+    const searchLabel=element("label","Search members");
+    const search=element("input");
+    search.id=truck?"crew-search-"+truck.id:"attendance-search-"+group.kind;
+    searchLabel.htmlFor=search.id;
+    search.type="search";search.autocomplete="off";search.placeholder="Search by name";
+    const results=element("div",undefined,"crew-results");
+    const close=button("Close member list",()=>{picker.hidden=true;roleMode="";search.value="";});
+    picker.append(searchLabel,search,results,close);
+    const add=button(truck?"Add crew":"Add member",()=>openPicker(""));
+    add.className="add-crew";
+    area.append(add,picker);
+    function openPicker(role="") {
+      roleMode=role;
+      searchLabel.textContent=role==="driver"?"Select driver":role==="crewLeader"?"Select CL":"Search members";
+      picker.hidden=false;search.value="";showMatches();
+      // The roster is immediately tappable; the keyboard only opens if search is tapped.
+      picker.scrollIntoView?.({block:"nearest"});
+    }
 
     function suggested(member) {
       return member.brigadeId === truck?.brigadeId ||
@@ -270,10 +274,11 @@
       const currentIds = new Set(peopleIn(group).map(p => p.memberId));
       results.replaceChildren();
       const matched = members.filter(member => {
-        if (!member.id || !memberName(member) || currentIds.has(member.id)) return false;
+        if (!member.id || !memberName(member) || (!roleMode && currentIds.has(member.id))) return false;
         const haystack = normaliseName(memberName(member));
-        return query.length ? query.every(part => haystack.includes(part)) : suggested(member);
+        return query.length ? query.every(part => haystack.includes(part)) : suggested(member)||currentIds.has(member.id);
       }).sort((a,b) =>
+        Number(currentIds.has(b.id))-Number(currentIds.has(a.id)) ||
         Number(suggested(b)) - Number(suggested(a)) ||
         memberName(a).localeCompare(memberName(b))
       );
@@ -282,10 +287,18 @@
           ? (query.length ? "No matching members." : "Type a name to search all brigades.")
           : "No members registered in Setup."));
       }
-      matched.slice(0, 12).forEach(member => {
+      const limit=query.length?50:100;
+      matched.slice(0, limit).forEach(member => {
         const owner = otherGroup(member.id);
         const choice = button("", () => {
-          if (peopleIn(group).some(person => person.memberId === member.id)) return;
+          const existing=peopleIn(group).find(person=>person.memberId===member.id);
+          if(existing){
+            if(truck&&roleMode){
+              window.TurnoutCore.setTruckRole(crewOf(truck),member.id,roleMode,true);
+              const ok=save();render(ok?memberName(member)+" selected.":"Unable to save.");
+            }
+            return;
+          }
           const prior = otherGroup(member.id);
           let previousPerson = null;
           if (prior) {
@@ -304,9 +317,10 @@
           if (truck) Object.assign(person, {driver: false, crewLeader: false});
           if (group.kind === "direct") person.arrival = "";
           peopleIn(group).push(person);
+          if(truck&&roleMode)window.TurnoutCore.setTruckRole(crewOf(truck),member.id,roleMode,true);
           const ok = save();
           render(ok ? memberName(member) + " added." : "Unable to save responders on this device.");
-          document.getElementById(search.id)?.focus();
+
         });
         choice.className = "crew-suggestion";
         const detail = brigadeMap.get(member.brigadeId)?.name || "Brigade not found";
@@ -316,25 +330,25 @@
         );
         results.append(choice);
       });
-      if (matched.length > 12) results.append(element("p", "Keep typing to narrow the results."));
+      if (matched.length > limit) results.append(element("p", "Keep typing to narrow the results."));
       results.hidden = false;
     }
 
     search.addEventListener("focus", showMatches);
     search.addEventListener("input", showMatches);
     search.addEventListener("keydown", event => {
-      if (event.key === "Escape") results.hidden = true;
+      if (event.key === "Escape") picker.hidden = true;
     });
-    area.addEventListener("focusout", event => {
-      if (event.relatedTarget && !area.contains(event.relatedTarget)) results.hidden = true;
-    });
+    return openPicker;
   }
 
   function renderAdditional(kind, members, brigadeMap, paged) {
     const group = {kind};
     const people = peopleIn(group);
-    const area = element("div", undefined, "attendance-panel");
-    area.append(element("h3", groupName(group) + " (" + people.length + ")"));
+    const area=element("details",undefined,"attendance-panel");
+    area.open=openAttendance.has(kind)||people.length>0;
+    area.addEventListener("toggle",()=>{if(area.open)openAttendance.add(kind);else openAttendance.delete(kind);});
+    area.append(element("summary",groupName(group)+" ("+people.length+")"));
     people.forEach(person => {
       const row = element("div", undefined, "crew-row");
       const top = element("div", undefined, "crew-name");
@@ -366,7 +380,7 @@
         });
         row.append(label, arrival);
       }
-      row.append(renderOicButton(person),renderMemberFlags(person));
+      row.append(renderMemberFlags(person));
       area.append(row);
     });
     addMemberPicker(area, group, members, brigadeMap, paged);
@@ -530,71 +544,29 @@
     const paged = new Set(incident.pager?.brigadeIds || []);
     const pagedStations = new Set(incident.pager?.stationIds || []);
 
-    content.append(element("p", incident.number || incident.address));
-
-    content.append(element("p","Your brigade: "+(brigadeMap.get(state.brigadeId)?.name||"Not selected")));
+    content.append(element("p",brigadeMap.get(state.brigadeId)?.name||"Brigade not selected","brigade-line"));
     if (!state.brigadeId) content.append(button("Choose brigade in Setup",()=>document.getElementById("setupButton").click()));
-    content.append(element("p","Select a driver for each appliance and one OIC beside a member."));
 
-    const addLabel = element("label", "Add appliance");
-    addLabel.htmlFor = "addAppliance";
-    addLabel.style.marginTop = "16px";
-    const addSelect = element("select");
-    addSelect.id = "addAppliance";
-    addSelect.add(new Option("Select a truck that responded", ""));
 
-    const available = appliances.filter(appliance =>
-      !state.trucks.some(truck => truck.applianceId === appliance.id) &&
-      stationMap.has(appliance.stationId) &&
-      brigadeMap.has(stationMap.get(appliance.stationId).brigadeId)
-    ).sort((a,b) => a.name.localeCompare(b.name));
-
-    function isSuggested(appliance) {
-      const station = stationMap.get(appliance.stationId);
-      return pagedStations.has(station.id) ||
-        paged.has(station.brigadeId) || station.brigadeId === state.brigadeId;
+    const fleet=window.TurnoutCore.fleetSlots(brigades,stations,appliances,state.brigadeId,state.trucks);
+    function activate(slot){
+      if(!state.brigadeId){status.textContent="Select your brigade in Setup.";return;}
+      if(state.trucks.some(t=>t.applianceId===slot.applianceId||t.fleetSlot&&t.fleetSlot===slot.fleetSlot))return;
+      state.trucks.push({id:crypto.randomUUID(),applianceId:slot.applianceId,fleetSlot:slot.fleetSlot||"",name:slot.name,stationId:slot.stationId||"",brigadeId:slot.brigadeId||state.brigadeId,code:"",km:"",crew:[]});
+      const ok=save();render(ok?"Appliance added.":"Unable to save responders.");
     }
-    function addGroup(groupLabel, items) {
-      if (!items.length) return;
-      const group = element("optgroup");
-      group.label = groupLabel;
-      items.forEach(appliance => {
-        const station = stationMap.get(appliance.stationId);
-        const brigade = brigadeMap.get(station.brigadeId);
-        group.append(new Option(appliance.name + " (" + brigade.name + ")", appliance.id));
-      });
-      addSelect.append(group);
+    function inactiveCard(slot){
+      const card=element("article",undefined,"truck-card inactive-truck");
+      const header=element("div",undefined,"truck-title");
+      header.append(element("strong",slot.name),button("Responded",()=>activate(slot)));
+      card.append(header,element("p","Not added to this turnout", "inactive-hint"));
+      content.append(card);
     }
-    addGroup("Suggested appliances", available.filter(isSuggested));
-    addGroup("Other registered appliances", available.filter(a => !isSuggested(a)));
-    addSelect.disabled = available.length === 0;
-    addSelect.addEventListener("change", () => {
-      const selected = available.find(a => a.id === addSelect.value);
-      if (!selected) return;
-      const station = stationMap.get(selected.stationId);
-      state.trucks.push({
-        id: crypto.randomUUID(),
-        applianceId: selected.id,
-        name: selected.name,
-        stationId: selected.stationId,
-        brigadeId: station.brigadeId,
-        code: "",
-        km: "",
-        crew: []
-      });
-      const ok = save();
-      render(ok ? "Appliance added." : "Unable to save responders on this device.");
-    });
-    content.append(addLabel, addSelect);
-    if (!appliances.length) content.append(element("p", "No appliances registered in Setup."));
-
-    if (!state.trucks.length) content.append(element("p", "No appliances added."));
-
-    state.trucks.forEach(truck => {
+    function renderTruck(truck,displayName=truck.name) {
       const card = element("article", undefined, "truck-card");
       const header = element("div", undefined, "truck-title");
-      const remove = button("Remove", () => {
-        if (!confirm("Remove " + truck.name + " from this incident?")) return;
+      const remove = button("Not responding", () => {
+        if (!confirm("Remove " + truck.name + " and its crew from this incident?")) return;
         state.trucks = state.trucks.filter(t => t.id !== truck.id);
         distanceJobs.delete(truck.id);
         distanceResults.delete(truck.id);
@@ -603,16 +575,24 @@
         render(ok ? "Appliance removed." : "Unable to save responders on this device.");
       });
       remove.setAttribute("aria-label", "Remove " + truck.name);
-      header.append(element("strong", truck.name), remove);
-      const fields = element("div", undefined, "truck-fields");
-      fields.append(element("label", "Response code"));
+      header.append(element("strong", displayName), remove);
+      const fields=element("div",undefined,"truck-fields");
+      fields.append(renderCrew(truck,members,brigadeMap,paged));
+      const responseDetails=element("details",undefined,"response-details compact-details");
+      responseDetails.open=openResponseDetails.has(truck.id);
+      responseDetails.addEventListener("toggle",()=>{if(responseDetails.open)openResponseDetails.add(truck.id);else openResponseDetails.delete(truck.id);});
+      const summary=element("summary");
+      function responseSummary(){
+        summary.textContent="Response details · "+(truck.code||"Select code")+" · "+(truck.km!==""&&truck.km!=null?truck.km+" km":"km not set");
+      }
+      responseSummary();responseDetails.append(summary,element("label","Response code"));
       const codeRow = element("div", undefined, "code-row");
       codeRow.setAttribute("role", "group");
       codeRow.setAttribute("aria-label", truck.name + " response code");
       const buttons = ["Code 1", "Code 3"].map(code => {
         const b = button(code, () => {
           truck.code = code;
-          save();
+          save();responseSummary();
           buttons.forEach(candidate => candidate.setAttribute(
             "aria-pressed", String(candidate.textContent === truck.code)
           ));
@@ -646,7 +626,7 @@
           truck.km = String(Math.round(n));
           km.value = truck.km;
         }
-        save();
+        save();responseSummary();
       }
       km.addEventListener("change", saveKm);
       // Keep input state saved as the user types without changing their cursor.
@@ -661,14 +641,26 @@
         // Keep the input focused; stale pending/review controls must be removed immediately.
         const toolsPanel = fields.querySelector?.(".distance-tools");
         if (toolsPanel) toolsPanel.replaceWith(renderDistanceTools(truck));
-        save();
+        save();responseSummary();
       });
       km.addEventListener("blur", saveKm);
-      fields.append(codeRow, distanceLabel, km, renderDistanceTools(truck),
-        renderCrew(truck, members, brigadeMap, paged));
+      responseDetails.append(codeRow,distanceLabel,km,renderDistanceTools(truck));
+      fields.append(responseDetails);
       card.append(header, fields);
       content.append(card);
-    });
+    }
+    if(!fleet.front.length&&!state.trucks.length)content.append(element("p","No home appliances registered. Set them up in Administration."));
+    const printed=new Set();
+    for(const slot of fleet.front){
+      if(slot.truck){renderTruck(slot.truck,slot.name);printed.add(slot.truck.id);}else inactiveCard(slot);
+    }
+    state.trucks.filter(t=>!printed.has(t.id)).forEach(t=>renderTruck(t));
+    if(fleet.extra.length){
+      const extra=element("details",undefined,"compact-details extra-appliances");
+      extra.append(element("summary","Other appliances"));
+      fleet.extra.forEach(slot=>extra.append(button(slot.name,()=>activate(slot))));
+      content.append(extra);
+    }
 
     content.append(
       renderAdditional("direct", members, brigadeMap, paged),
@@ -679,7 +671,7 @@
     const next = button("Next: Send", () => {
       if (!save()) return;
       const issues=window.TurnoutCore.sendIssues(incident,state);
-      if(issues.length){status.textContent=issues.join(" "); status.scrollIntoView({block:"center"});return;}
+      if(issues.length){for(const t of state.trucks)if(!["Code 1","Code 3"].includes(t.code))openResponseDetails.add(t.id);render(issues.join(" "));status.scrollIntoView({block:"center"});return;}
       if (save()) go("send");
     });
     next.id = "nextSend";
