@@ -372,3 +372,36 @@ body.dark nav button.tab-complete:not(.active) { color:#b1e4c4; }
 .missing-report ul { padding-left:20px; margin:8px 0 0; }
 .missing-report li { margin:5px 0; }
 #send button:disabled { opacity:.5; cursor:not-allowed; }
+
+/* v6.5.4: screenshot-first entry and direct navigation to missing fields. */
+#eventStatus:empty,#responderStatus:empty,#sendStatus:empty { display:none; }
+#addPagerScreenshot { margin-top:0; min-height:52px; font-weight:800; }
+#controlRole { color:#fff; font-size:.8rem; font-weight:800; white-space:nowrap; margin-left:2px; }
+#controlRole.role-missing { background:#812b30; padding:3px 5px; border-radius:4px; }
+#incidentHeader { gap:6px; }
+#controlDisplay { min-width:0; }
+#controlName { min-width:0; }
+#event .mva-decision { display:grid; grid-template-columns:1fr; gap:5px; margin:7px 0; }
+#event .mva-decision button { margin:0; min-height:48px; font-size:.92rem; border:2px solid var(--attention); }
+#event .incident-type-choice.attention { padding:5px; }
+#event #incidentTypeLocked.attention { margin:0; }
+#event .unknown-number { width:auto; min-height:36px; margin:3px 0 0; padding:4px 10px; font-size:.8rem; background:var(--surface); color:var(--text); }
+#event .vehicle-card h4 { margin:6px 0; }
+#event .agency-contact > summary { min-height:44px; display:flex; align-items:center; }
+#event .agency-contact > summary::before { content:"▸"; margin-right:8px; }
+#event .agency-contact[open] > summary::before { content:"▾"; }
+#send .missing-links { display:flex; flex-direction:column; gap:5px; margin:9px 0 0; }
+#send .missing-link { width:100%; text-align:left; background:#fff; color:#812b30; border:0; border-radius:5px; min-height:44px; font-size:.92rem; padding:9px 12px; margin:0; }
+.issue-focus { outline:3px solid #e5a34d !important; outline-offset:3px; }
+#send .sms-panel { padding:10px; margin:12px 0; }
+#send .sms-panel #smsMember { min-height:48px; width:100%; }
+#send .sms-panel button { font-size:1.08rem; min-height:54px; font-weight:800; }
+#send .send-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+#send .send-actions button { margin:0!important; min-height:44px; background:var(--surface); color:var(--text); border:1px solid var(--border); }
+#send .send-actions p { grid-column:1/-1; margin:0; }
+#openSavedTurnouts { width:100%; min-height:44px; }
+
+#event #incidentTypeLocked { display:flex; }
+#controlDisplay { flex:0 1 auto; }
+#unlockControl { margin-left:auto; }
+#event .agency-contact { scroll-margin-top:190px; }
