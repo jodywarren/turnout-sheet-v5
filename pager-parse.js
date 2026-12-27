@@ -234,12 +234,11 @@ function normaliseAlertAreaCandidate(value) {
 }
 
 function extractAlertAreaCode(lines) {
-  const text = lines.join(" ");
-  const match = text.match(/\bALERT\s+([A-Z0-9]{4,6})\b/);
-  if (!match) return "";
-
-  const candidate = normaliseAlertAreaCandidate(match[1]);
-  return /^[A-Z]{4}\d{1,2}$/.test(candidate) ? candidate : "";
+  const text=lines.join(" ");
+  const dispatch=text.search(/\b(?:STRU|NSTR|ALAR|INCI|RESC|G&S)C[13]\b/);
+  const header=dispatch>=0?text.slice(0,dispatch):text;
+  const candidate=normaliseAlertAreaCandidate(header.match(/\bALERT\s+([A-Z0-9]{4,6})\b/)?.[1] || (dispatch>=0?header.match(/\b([A-Z0-9]{4,6})\s*$/)?.[1]:"") || "");
+  return /^[A-Z]{4}\d{1,2}$/.test(candidate)?candidate:"";
 }
 
 function deriveBrigadeRole(alertAreaCode) {
@@ -249,23 +248,7 @@ function deriveBrigadeRole(alertAreaCode) {
 }
 
 function findIncidentCode(lines) {
-  const text = lines.join(" ");
-
-  const patterns = [
-    /\bG&SC([13])\b/,
-    /\bRESCC([13])\b/,
-    /\bSTRUC([13])\b/,
-    /\bALARC([13])\b/,
-    /\bNSTRC([13])\b/,
-    /\bINCIC([13])\b/
-  ];
-
-  for (const regex of patterns) {
-    const match = text.match(regex);
-    if (match) return match[0];
-  }
-
-  return "";
+  return lines.join(" ").match(/\b(?:STRU|NSTR|ALAR|INCI|RESC|G&S)C[13]\b/)?.[0] || "";
 }
 
 function parseIncidentCode(incidentCode) {
