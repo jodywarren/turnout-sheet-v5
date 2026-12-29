@@ -21,6 +21,7 @@
   const tableNames = ["brigades","stations","appliances","members","member_contacts","brigade_contributors","brigade_recipients"];
   const blank = () => Object.fromEntries(tableNames.map(t => [t,[]]));
   let db = null, verified = false, busy = false, data = blank(), tab = "brigades", editor = null, pendingFactor = null, factors = [], idle = null, expiry = null, generation = 0, ready = false;
+  let devices = [], devicesReady = false, devicesError = false;
 
   function notice(message="", error=false) {
     const box = $("notice"); box.hidden = !message; box.textContent = message; box.classList.toggle("error",error);
@@ -46,6 +47,7 @@
   }
   function scrub() {
     verified = false; ready = false; data = blank(); editor = null; pendingFactor = null; factors = [];
+    devices = []; devicesReady = false; devicesError = false; tab = "brigades"; clearInvite();
     $("recordList").replaceChildren(); $("stats").replaceChildren(); $("editorFields").replaceChildren();
     $("filterBrigade").replaceChildren(new Option("All brigades","")); $("search").value = "";
     $("factorSelect").replaceChildren(); $("mfaQR").removeAttribute("src"); $("mfaSecret").textContent = "";
@@ -189,16 +191,17 @@
   const brigadeName = id=>brigade(id)?.name||"Brigade unavailable";
   const memberTitle = m=>name(m)+" · "+brigadeName(m.brigade_id);
   const suppliers = {
-    brigades:"Brigades",stations:"Stations",appliances:"Appliances",members:"Members",contributors:"Contributing members",recipients:"Report recipients"
+    brigades:"Brigades",stations:"Stations",appliances:"Appliances",members:"Members",contributors:"Contributing members",recipients:"Report recipients",devices:"Device approvals"
   };
-  const singular = {brigades:"brigade",stations:"station",appliances:"appliance",members:"member",contributors:"contributor",recipients:"recipient"};
+  const singular = {brigades:"brigade",stations:"station",appliances:"appliance",members:"member",contributors:"contributor",recipients:"recipient",devices:"invitation"};
   const help={
     brigades:"Register each brigade and its pager abbreviation.",
     stations:"Register stations and their road addresses, including satellite stations.",
     appliances:"Register appliances against their station.",
     members:"Add or edit members. Mobile numbers are held separately in the private directory.",
     contributors:"Give a brigade access to selected members of neighbouring brigades.",
-    recipients:"Set the nominated Captain or administrator who receives each brigade's reports."
+    recipients:"Set the nominated Captain or administrator who receives each brigade's reports.",
+    devices:"Create a single-use, 24-hour invitation or revoke access. Device activation is not enabled in this pilot."
   };
   function rowFor(t,r) {
     if(t==="brigades")return {row:r,title:r.name,sub:r.pager_code,info:data.members.filter(m=>m.brigade_id===r.id).length+" members",scope:r.id};
@@ -222,11 +225,12 @@
     }
     for(const b of $("tabs").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
     $("sectionTitle").textContent=suppliers[tab]; $("sectionHelp").textContent=help[tab];
-    $("addRecord").textContent=tab==="recipients"?"Set recipient":"Add "+singular[tab]; $("addRecord").hidden=false;
+    $("addRecord").textContent=tab==="devices"?"Create invitation":tab==="recipients"?"Set recipient":"Add "+singular[tab]; $("addRecord").hidden=false;
     renderRows();
   }
   function renderRows() {
     if(!verified||!ready)return;
+    if(tab==="devices"){renderDeviceRows();return;}
     const search=$("search").value.trim().toLowerCase(), filter=$("filterBrigade").value, root=$("recordList");
     let list=data[tableFor(tab)].map(r=>rowFor(tab,r)).filter(r=>(!filter||r.scope===filter)&&(!search||[r.title,r.sub,r.info].join(" ").toLowerCase().includes(search))).sort((a,b)=>byName(a.title,b.title)||byName(a.sub,b.sub));
     root.replaceChildren();
@@ -240,12 +244,72 @@
       row.append(identity,info,actions);root.append(row);
     }
   }
+  const fmtDate = value => {
+    const d=new Date(value);return value&&Number.isFinite(d.getTime())?d.toLocaleString("en-AU",{dateStyle:"medium",timeStyle:"short"}):"";
+  };
+  async function refreshDevices(epoch) {
+    requireVerified();devicesReady=false;devicesError=false;devices=[];
+    if(tab==="devices")renderDeviceRows();
+    try{
+      const result=unwrap(await db.rpc("manage_turnout_devices",{p_action:"list"}));assertCurrent(epoch);
+      if(!Array.isArray(result))throw new Error("Unexpected device list.");
+      devices=result;devicesReady=true;if(tab==="devices")renderDeviceRows();
+    }catch(e){
+      if(epoch===generation){devices=[];devicesReady=false;devicesError=true;if(tab==="devices")renderDeviceRows();}
+      throw e;
+    }
+  }
+  function renderDeviceRows() {
+    if(tab!=="devices"||!verified||!ready)return;
+    const root=$("recordList");root.replaceChildren();$("addRecord").hidden=!devicesReady;
+    if(!devicesReady){root.append(el("p",devicesError?"Device approvals could not load. Press Refresh to retry.":"Loading device approvals…","empty"));return;}
+    const search=$("search").value.trim().toLowerCase(),filter=$("filterBrigade").value;
+    const rows=devices.filter(d=>(!filter||d.brigade_id===filter)&&[d.device_label,brigadeName(d.brigade_id),d.status].join(" ").toLowerCase().includes(search));
+    if(!rows.length){root.append(el("p",devices.length?"No matching devices.":"No device approvals yet.","empty"));return;}
+    for(const d of rows){
+      const status=String(d.status||"").toLowerCase();
+      const row=el("article",undefined,"record"),identity=el("div"),info=el("div",undefined,"record-info"),actions=el("div",undefined,"record-actions");
+      identity.append(el("strong",d.device_label),el("small",brigadeName(d.brigade_id)));
+      const states={pending:"Pending activation",active:"Active",expired:"Expired",revoked:"Revoked",inactive:"Inactive"};
+      info.append(el("span",states[status]||"Unknown","device-status "+(states[status]?status:"")),el("small",status==="pending"?"Expires "+fmtDate(d.invite_expires_at):status==="revoked"?"Revoked "+fmtDate(d.revoked_at):status==="active"?"Activated "+fmtDate(d.activated_at):"Created "+fmtDate(d.created_at),"device-caption"));
+      if(status==="pending"||status==="active")actions.append(control("Revoke",()=>revokeDevice(d),"danger"));
+      row.append(identity,info,actions);root.append(row);
+    }
+  }
+  function revokeDevice(d) {
+    if(busy||!verified||!devicesReady)return;
+    if(!confirm("Revoke "+d.device_label+"? The invitation or future online access will be disabled."))return;
+    action(async epoch=>{
+      const result=unwrap(await db.rpc("manage_turnout_devices",{p_action:"revoke",p_id:d.id}));assertCurrent(epoch);
+      if(!result?.revoked)throw new Error("The approval was not revoked.");
+      try{await refreshDevices(epoch);assertCurrent(epoch);notice("Device approval revoked.");}
+      catch(e){if(epoch===generation)notice("Approval revoked, but the list could not refresh. Press Refresh.",true);}
+    });
+  }
+  function clearInvite(){
+    $("inviteCode").value="";$("inviteSummary").textContent="";$("inviteCopyResult").textContent="";
+    if($("inviteDialog").open)$("inviteDialog").close();
+  }
+  function showInvite(result,brigadeId,label){
+    $("inviteSummary").textContent=label+" · "+brigadeName(brigadeId)+" · Expires "+fmtDate(result.expires_at);
+    $("inviteCode").value=result.invite_code;$("inviteCopyResult").textContent="";
+    $("inviteDialog").showModal();
+  }
+  $("closeInvite").addEventListener("click",clearInvite);
+  $("inviteDialog").addEventListener("cancel",event=>{event.preventDefault();clearInvite();});
+  $("inviteDialog").addEventListener("close",()=>{$("inviteCode").value="";$("inviteSummary").textContent="";$("inviteCopyResult").textContent="";});
+  $("copyInvite").addEventListener("click",async ()=>{
+    if(!verified||!db||!$("inviteCode").value)return;
+    try{await navigator.clipboard.writeText($("inviteCode").value);if($("inviteDialog").open)$("inviteCopyResult").textContent="Copied. Keep this code private.";}
+    catch(e){if($("inviteDialog").open){$("inviteCode").select();$("inviteCopyResult").textContent="Copy the selected code manually.";}}
+  });
   $("tabs").addEventListener("click",event=>{
     const b=event.target.closest("button[data-tab]");if(!b||busy||!ready)return;
     tab=b.dataset.tab; $("search").value="";render();
+    if(tab==="devices")action(async epoch=>refreshDevices(epoch));
   });
   $("search").addEventListener("input",renderRows); $("filterBrigade").addEventListener("change",renderRows);
-  $("refresh").addEventListener("click",()=>action(async epoch=>{await refreshDirectory(epoch);notice("Directory refreshed.");}));
+  $("refresh").addEventListener("click",()=>action(async epoch=>{if(tab==="devices")await refreshDevices(epoch);else await refreshDirectory(epoch);notice("Directory refreshed.");}));
   $("signOut").addEventListener("click",()=>logout());
   $("addRecord").addEventListener("click",()=>openEditor(tab,null));
   function editorMessage(msg) { $("editorError").hidden=!msg; $("editorError").textContent=msg; }
@@ -272,10 +336,16 @@
     if(t!=="brigades"&&!data.brigades.length){notice("Register a brigade first.",true);return;}
     if(t==="appliances"&&!data.stations.length){notice("Register a station first.",true);return;}
     if(["contributors","recipients"].includes(t)&&!data.members.length){notice("Register members first.",true);return;}
+    if(t==="devices"&&!devicesReady){notice("Refresh the device list first.",true);return;}
     if(t==="recipients"&&!data.members.some(m=>contact(m.id))){notice("Add a mobile number to the intended recipient first.",true);return;}
     editor={t,r,fields:{}}; $("editorFields").replaceChildren(); editorMessage("");
-    $("editorTitle").textContent=t==="recipients"?"Set report recipient":(r?"Edit ":"Add ")+singular[t];
+    $("editorTitle").textContent=t==="devices"?"Create device invitation":t==="recipients"?"Set report recipient":(r?"Edit ":"Add ")+singular[t];
     const selected=$("filterBrigade").value||"";
+    $("saveRecord").textContent=t==="devices"?"Create invitation":"Save";
+    if(t==="devices"){
+      field("brigade_id","Brigade",selected,{choices:sortedBrigades()});
+      field("device_label","Device label","",{maxLength:80,placeholder:"e.g. Captain test phone",hint:"Use a label you will recognise. No personal details required."});
+    }
     if(t==="brigades"){field("name","Brigade name",r?.name,{autoCap:true});field("pager_code","Pager abbreviation",r?.pager_code,{upper:true,pattern:"[A-Z0-9]{2,12}",maxLength:12,placeholder:"e.g. CONN"});}
     if(t==="stations"){field("brigade_id","Brigade",r?.brigade_id||selected,{choices:sortedBrigades()});field("name","Station name",r?.name,{autoCap:true});field("address","Road address",r?.address,{maxLength:240});field("pager_code","Station pager abbreviation",r?.pager_code,{upper:true,pattern:"[A-Z0-9]{2,12}",maxLength:12,required:false,placeholder:"e.g. MTDU"});}
     if(t==="appliances"){field("station_id","Station",r?.station_id,{choices:data.stations.slice().sort((a,b)=>byName(a.name,b.name)).map(s=>[s.id,s.name+" · "+brigadeName(s.brigade_id)])});field("name","Appliance name",r?.name,{autoCap:true,placeholder:"e.g. CONN Tanker 1"});}
@@ -308,6 +378,16 @@
       const v=k=>String(fields[k]?.value||"").trim();
       const required=k=>{ const value=v(k);if(!value)throw new Error("Complete all required fields.");return value; };
       let payload,table=tableFor(t);
+      if(t==="devices"){
+        const brigadeId=required("brigade_id"), label=required("device_label");
+        const result=unwrap(await db.rpc("manage_turnout_devices",{p_action:"create",p_brigade_id:brigadeId,p_device_label:label}));assertCurrent(epoch);
+        if(!/^[a-f0-9]{64}$/.test(result?.invite_code||"")||!result.id)throw new Error("Invitation creation returned incomplete information. Refresh before trying again.");
+        $("editor").close();editor=null;$("editorFields").replaceChildren();
+        showInvite(result,brigadeId,label);
+        try{await refreshDevices(epoch);assertCurrent(epoch);notice("Invitation created.");}
+        catch(e){if(epoch===generation)notice("Invitation created, but the list could not refresh. Press Refresh after closing the invitation.",true);}
+        return;
+      }
       if(t==="members"){
         const params={p_member_id:r?.id||null,p_brigade_id:required("brigade_id"),p_first_name:cap(required("first_name")),p_last_name:cap(required("last_name")),p_is_officer:fields.is_officer.checked,p_mobile:mobile(v("mobile"))||null};
         if(r&&data.brigade_recipients.some(x=>x.member_id===r.id)&&!params.p_mobile)throw new Error("This member is a nominated report recipient. Change their recipient assignment before removing their mobile number.");
