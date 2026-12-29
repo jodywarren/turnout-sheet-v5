@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Turnout Sheet | Administration</title>
+<link rel="stylesheet" href="admin.css?v=01">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<script defer src="admin.js?v=01"></script>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner"><div><strong>Turnout Sheet</strong><span class="header-label">Administration</span></div><a href="./">Turnout app</a><button id="signOut" class="secondary" type="button" hidden>Sign out</button></div>
+</header>
+<main>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <section id="loginPanel" class="auth-card">
+    <h1>Administrator sign in</h1>
+    <p class="muted">Restricted to the registered administrator.</p>
+    <form id="loginForm">
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary full" type="submit">Sign in</button>
+    </form>
+  </section>
+  <section id="mfaPanel" class="auth-card" hidden>
+    <h1>Authenticator verification</h1>
+    <div id="enrollPanel" hidden>
+      <p>Set up an authenticator app on your phone. Scan the QR code and then enter the six-digit code.</p>
+      <button id="startEnroll" type="button" class="primary full">Set up authenticator</button>
+      <div id="qrPanel" hidden>
+        <img id="mfaQR" alt="Scan this QR code in your authenticator app" width="220" height="220">
+        <details><summary>Enter setup key manually</summary><p id="mfaSecret" class="setup-key"></p></details>
+        <p class="muted">Keep the QR code and setup key private.</p>
+      </div>
+    </div>
+    <div id="verifyPanel" hidden>
+      <form id="verifyForm">
+        <label for="factorSelect" id="factorLabel" hidden>Authenticator</label>
+        <select id="factorSelect" hidden></select>
+        <label for="otp">Six-digit code</label>
+        <input id="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        <button class="primary full" type="submit">Verify</button>
+      </form>
+    </div>
+  </section>
+  <section id="workspace" hidden>
+    <div class="workspace-heading"><div><p class="eyebrow">Sydney database</p><h1>Brigade directory</h1></div><button id="refresh" type="button" class="secondary">Refresh</button></div>
+    <div class="stats" id="stats" aria-label="Directory totals"></div>
+    <nav id="tabs" aria-label="Administration sections">
+      <button type="button" data-tab="brigades">Brigades</button>
+      <button type="button" data-tab="stations">Stations</button>
+      <button type="button" data-tab="appliances">Appliances</button>
+      <button type="button" data-tab="members">Members</button>
+      <button type="button" data-tab="contributors">Contributors</button>
+      <button type="button" data-tab="recipients">Recipients</button>
+    </nav>
+    <section class="data-panel" aria-labelledby="sectionTitle">
+      <div class="panel-heading"><div><h2 id="sectionTitle"></h2><p id="sectionHelp" class="muted"></p></div><button id="addRecord" type="button" class="primary"></button></div>
+      <div id="filters" class="filters">
+        <div><label for="filterBrigade">Brigade</label><select id="filterBrigade"><option value="">All brigades</option></select></div>
+        <div><label for="search">Search</label><input id="search" type="search" placeholder="Search records" autocomplete="off"></div>
+      </div>
+      <div id="recordList" class="records"></div>
+    </section>
+  </section>
+</main>
+<dialog id="editor">
+  <form id="editorForm">
+    <div class="dialog-head"><h2 id="editorTitle"></h2><button id="closeEditor" class="secondary" type="button" aria-label="Close editor">Close</button></div>
+    <div id="editorFields"></div>
+    <p id="editorError" class="field-error" role="alert" hidden></p>
+    <div class="dialog-actions"><button id="cancelEditor" class="secondary" type="button">Cancel</button><button id="saveRecord" class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+<footer>Administration · Pilot 01 · Online access only</footer>
+</body>
+</html>
