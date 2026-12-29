@@ -7,9 +7,9 @@
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Turnout Sheet | Administration</title>
-<link rel="stylesheet" href="admin.css?v=01">
+<link rel="stylesheet" href="admin.css?v=02">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script defer src="admin.js?v=01"></script>
+<script defer src="admin.js?v=02"></script>
 </head>
 <body>
 <header class="app-header">
@@ -59,6 +59,7 @@
       <button type="button" data-tab="members">Members</button>
       <button type="button" data-tab="contributors">Contributors</button>
       <button type="button" data-tab="recipients">Recipients</button>
+      <button type="button" data-tab="devices">Devices</button>
     </nav>
     <section class="data-panel" aria-labelledby="sectionTitle">
       <div class="panel-heading"><div><h2 id="sectionTitle"></h2><p id="sectionHelp" class="muted"></p></div><button id="addRecord" type="button" class="primary"></button></div>
@@ -70,6 +71,17 @@
     </section>
   </section>
 </main>
+<dialog id="inviteDialog">
+  <div class="invite-body">
+    <div class="dialog-head"><h2>Invitation created</h2></div>
+    <p id="inviteSummary" class="muted"></p>
+    <label for="inviteCode">Private activation code</label>
+    <input id="inviteCode" type="text" readonly autocomplete="off" spellcheck="false" autocapitalize="off">
+    <p class="muted">This code is shown once. Activation is not enabled yet. Do not distribute it.</p>
+    <p id="inviteCopyResult" class="hint" role="status"></p>
+    <div class="dialog-actions"><button id="copyInvite" type="button" class="secondary">Copy code</button><button id="closeInvite" type="button" class="primary">Done</button></div>
+  </div>
+</dialog>
 <dialog id="editor">
   <form id="editorForm">
     <div class="dialog-head"><h2 id="editorTitle"></h2><button id="closeEditor" class="secondary" type="button" aria-label="Close editor">Close</button></div>
@@ -78,6 +90,6 @@
     <div class="dialog-actions"><button id="cancelEditor" class="secondary" type="button">Cancel</button><button id="saveRecord" class="primary" type="submit">Save</button></div>
   </form>
 </dialog>
-<footer>Administration · Pilot 01 · Online access only</footer>
+<footer>Administration · Pilot 02 · Online access only</footer>
 </body>
 </html>
