@@ -7,9 +7,10 @@
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Turnout Sheet | Administration</title>
-<link rel="stylesheet" href="admin.css?v=02">
+<link rel="stylesheet" href="admin.css?v=03">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script defer src="admin.js?v=02"></script>
+<script defer src="turnout-qr.js?v=01"></script>
+<script defer src="admin.js?v=03"></script>
 </head>
 <body>
 <header class="app-header">
@@ -75,11 +76,17 @@
   <div class="invite-body">
     <div class="dialog-head"><h2>Invitation created</h2></div>
     <p id="inviteSummary" class="muted"></p>
-    <label for="inviteCode">Private activation code</label>
-    <input id="inviteCode" type="text" readonly autocomplete="off" spellcheck="false" autocapitalize="off">
-    <p class="muted">This code is shown once. Activation is not enabled yet. Do not distribute it.</p>
+    <canvas id="inviteQR" class="invite-qr" aria-label="Private, single-use invitation QR code"></canvas>
+    <p class="muted">Scan with the test phone's camera. The QR code is generated here and is shown only once.</p>
+    <details>
+      <summary>Manual activation code</summary>
+      <label for="inviteCode">Private code</label>
+      <input id="inviteCode" type="text" readonly autocomplete="off" spellcheck="false" autocapitalize="off">
+      <button id="copyInvite" type="button" class="secondary">Copy code</button>
+    </details>
+    <p class="invite-secret">Pilot only. Do not share this QR code, link or code with anyone else.</p>
     <p id="inviteCopyResult" class="hint" role="status"></p>
-    <div class="dialog-actions"><button id="copyInvite" type="button" class="secondary">Copy code</button><button id="closeInvite" type="button" class="primary">Done</button></div>
+    <div class="dialog-actions"><button id="copyInviteLink" type="button" class="secondary">Copy activation link</button><button id="closeInvite" type="button" class="primary">Done</button></div>
   </div>
 </dialog>
 <dialog id="editor">
@@ -90,6 +97,6 @@
     <div class="dialog-actions"><button id="cancelEditor" class="secondary" type="button">Cancel</button><button id="saveRecord" class="primary" type="submit">Save</button></div>
   </form>
 </dialog>
-<footer>Administration · Pilot 02 · Online access only</footer>
+<footer>Administration · Pilot 03 · Online access only</footer>
 </body>
 </html>
