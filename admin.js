@@ -21,7 +21,7 @@
   const tableNames = ["brigades","stations","appliances","members","member_contacts","brigade_contributors","brigade_recipients"];
   const blank = () => Object.fromEntries(tableNames.map(t => [t,[]]));
   let db = null, verified = false, busy = false, data = blank(), tab = "brigades", editor = null, pendingFactor = null, factors = [], idle = null, expiry = null, generation = 0, ready = false;
-  let devices = [], devicesReady = false, devicesError = false;
+  let devices = [], devicesReady = false, devicesError = false, inviteLink = "";
 
   function notice(message="", error=false) {
     const box = $("notice"); box.hidden = !message; box.textContent = message; box.classList.toggle("error",error);
@@ -201,7 +201,7 @@
     members:"Add or edit members. Mobile numbers are held separately in the private directory.",
     contributors:"Give a brigade access to selected members of neighbouring brigades.",
     recipients:"Set the nominated Captain or administrator who receives each brigade's reports.",
-    devices:"Create a single-use, 24-hour invitation or revoke access. Device activation is not enabled in this pilot."
+    devices:"Create a single-use, 24-hour invitation or revoke access. Use fictional records for pilot testing."
   };
   function rowFor(t,r) {
     if(t==="brigades")return {row:r,title:r.name,sub:r.pager_code,info:data.members.filter(m=>m.brigade_id===r.id).length+" members",scope:r.id};
@@ -286,22 +286,36 @@
       catch(e){if(epoch===generation)notice("Approval revoked, but the list could not refresh. Press Refresh.",true);}
     });
   }
+  function wipeInvite(){
+    inviteLink="";$("inviteCode").value="";$("inviteSummary").textContent="";$("inviteCopyResult").textContent="";
+    const qr=$("inviteQR");qr.width=1;qr.height=1;qr.hidden=true;
+  }
   function clearInvite(){
-    $("inviteCode").value="";$("inviteSummary").textContent="";$("inviteCopyResult").textContent="";
+    wipeInvite();
     if($("inviteDialog").open)$("inviteDialog").close();
   }
   function showInvite(result,brigadeId,label){
     $("inviteSummary").textContent=label+" · "+brigadeName(brigadeId)+" · Expires "+fmtDate(result.expires_at);
     $("inviteCode").value=result.invite_code;$("inviteCopyResult").textContent="";
+    const url=new window.URL("./device-test.html",window.location.href);
+    url.hash="invite="+result.invite_code;inviteLink=url.href;
+    const qr=$("inviteQR");
+    try{window.TurnoutInviteQR(qr,inviteLink);qr.hidden=false;}
+    catch(e){qr.hidden=true;$("inviteCopyResult").textContent="QR could not be drawn. Use Copy activation link or the manual code.";}
     $("inviteDialog").showModal();
   }
   $("closeInvite").addEventListener("click",clearInvite);
   $("inviteDialog").addEventListener("cancel",event=>{event.preventDefault();clearInvite();});
-  $("inviteDialog").addEventListener("close",()=>{$("inviteCode").value="";$("inviteSummary").textContent="";$("inviteCopyResult").textContent="";});
+  $("inviteDialog").addEventListener("close",wipeInvite);
   $("copyInvite").addEventListener("click",async ()=>{
     if(!verified||!db||!$("inviteCode").value)return;
     try{await navigator.clipboard.writeText($("inviteCode").value);if($("inviteDialog").open)$("inviteCopyResult").textContent="Copied. Keep this code private.";}
     catch(e){if($("inviteDialog").open){$("inviteCode").select();$("inviteCopyResult").textContent="Copy the selected code manually.";}}
+  });
+  $("copyInviteLink").addEventListener("click",async ()=>{
+    if(!verified||!db||!inviteLink)return;
+    try{await navigator.clipboard.writeText(inviteLink);if($("inviteDialog").open)$("inviteCopyResult").textContent="Activation link copied. Keep it private.";}
+    catch(e){if($("inviteDialog").open)$("inviteCopyResult").textContent="Unable to copy the link. Scan the QR code or copy the manual code.";}
   });
   $("tabs").addEventListener("click",event=>{
     const b=event.target.closest("button[data-tab]");if(!b||busy||!ready)return;
