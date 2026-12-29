@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Turnout Sheet | Device test</title>
+<link rel="stylesheet" href="admin.css?v=03">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<script defer src="device-test.js?v=01"></script>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner"><div><strong>Turnout Sheet</strong><span class="header-label">Device test</span></div></div>
+</header>
+<main class="pilot-main">
+  <section class="pilot-banner" aria-live="polite">
+    <h1 id="stateTitle">Checking device</h1>
+    <p id="stateDetail">Checking for a saved approval.</p>
+  </section>
+  <p id="notice" class="notice error" role="alert" hidden></p>
+  <section id="activatePanel" class="data-panel pilot-panel" hidden>
+    <h2>Activate this device</h2>
+    <p class="muted">Use an invitation issued by your administrator. There is no password to remember.</p>
+    <form id="activateForm">
+      <label for="invite">Invitation code</label>
+      <input id="invite" type="text" maxlength="64" pattern="[a-fA-F0-9]{64}" required autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Scan invitation QR or paste the code">
+      <button type="submit" id="activate" class="primary full">Activate device</button>
+    </form>
+  </section>
+  <section id="directory" class="data-panel pilot-panel" hidden>
+    <h2 id="brigadeTitle"></h2>
+    <div class="pilot-list"><h3>Stations</h3><ul id="stations"></ul></div>
+    <div class="pilot-list"><h3>Appliances</h3><ul id="appliances"></ul></div>
+    <div class="pilot-list"><h3>Available members</h3><ul id="members"></ul></div>
+    <p class="muted" id="checkedAt"></p>
+  </section>
+  <div class="pilot-buttons">
+    <button id="refresh" class="secondary" type="button">Check access</button>
+    <button id="forget" class="secondary" type="button" hidden>Forget this test device</button>
+  </div>
+  <p class="pilot-note muted">Test only. No turnout reports or phone numbers are downloaded. Internet access is required for each directory check.</p>
+</main>
+<footer>Device activation pilot 01</footer>
+</body>
+</html>
