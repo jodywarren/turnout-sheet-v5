@@ -4,6 +4,8 @@
   const status = document.getElementById("eventStatus");
   const pagerImages = document.getElementById("pagerImages");
   const screenshot = document.getElementById("addPagerScreenshot");
+  const manualButton=document.getElementById("enterManualEvent"), basics=document.getElementById("incidentBasics");
+  const D=window.TurnoutDirectory;
   const vehicleList = document.getElementById("vehicleList");
   let draftId = null, pagerData = null, roleSource = "", vehicles = [], media = [], busy = false, mediaError = false, loadToken = 0;
   let controlLocked=false, debrief="", aar="", attendance=[], manualMode=false, incidentKind="", vehicleMode="", patients=[], noPatient=false;
@@ -187,6 +189,7 @@
   byId("unlockIncidentType").onclick=()=>{incidentKind="";vehicleMode="";renderType();visibility();save();};
   function updateSummary() {
     const e=collect();
+    manualButton.textContent=draftId?"Edit event details":"Enter event details manually";
     byId("weatherBlock").hidden=e.role!=="Primary";
     selectState("eventWeather","Weather",e.role==="Primary");
     selectState("firstOnScene","First on scene",e.role==="Primary");
@@ -315,13 +318,26 @@
     for(const [name,k] of [["Police","police"],["Ambulance Victoria","ambulance"],["FRV","frv"],["SES","ses"],["Council","council"]])if(e.agencies?.[k]?.status==="Notified and attended"||(k==="police"&&e.controller?.agency==="Police")){
       const found=attendance.find(a=>a.name===name);if(found)found.status="attended";else attendance.push({name,status:"attended"});
     }
-    manualMode=false;refreshCfaDetail(e.firstCfaDetail||"");renderAttendance();renderVehicles();renderPatients();renderType();visibility();updateSummary();
+    manualMode=e.manualMode===true;basics.open=manualMode||Boolean(e.id&&(!e.number||!e.address||!e.date||!C.validTime(e.time)||!e.role));refreshCfaDetail(e.firstCfaDetail||"");renderAttendance();renderVehicles();renderPatients();renderType();visibility();updateSummary();
   }
   function lock(value) {
-    busy=value;screenshot.disabled=value;byId("confirmControl").disabled=value;byId("unlockControl").disabled=value;
+    busy=value;screenshot.disabled=value;manualButton.disabled=value;byId("confirmControl").disabled=value;byId("unlockControl").disabled=value;
     Array.from(form.elements).forEach(x=>x.disabled=value);
   }
-  screenshot.onclick=()=>{if(busy)return;fileInput.value="";fileInput.click();};
+  manualButton.onclick=()=>{
+    if(busy||!D.active())return;
+    if(!draftId){
+      const previous=C.read(key,{});
+      reset({id:crypto.randomUUID(),manualMode:true,roleSource:"manual"});
+      form.hidden=false;
+      if(!save("Enter the event details, then complete the report.")){reset(previous);form.hidden=!previous.id;return;}
+    }else if(!pagerData&&!manualMode){
+      manualMode=true;save("Enter the event details manually.");
+    }
+    basics.open=true;field("number")?.focus();
+    manualButton.textContent="Edit event details";
+  };
+  screenshot.onclick=()=>{if(busy||!D.active())return;fileInput.value="";fileInput.click();};
   async function scan(blob){
     const {readScreenshot,parsePager}=await import("./pager.js?v=6540");
     const result=await readScreenshot(blob,m=>status.textContent=m);
@@ -339,9 +355,20 @@
     lock(true);
     try{
       const original=M.item(file,"pager");
+      // Offline photos can be retained without invoking the internet-hosted OCR engine.
+      if(!D.online()){
+        if(priorId&&!confirm("Attach this pager screenshot to the current incident? Confirm it is the correct job."))return;
+        newId=priorId||newId;
+        await M.write(M.draftKey(newId),[...previousMedia.filter(x=>x.kind!=="pager"),original]);staged=true;
+        const pager={...(previous.pager||{}),warning:"Screenshot attached without OCR. Confirm event details manually."};
+        reset(priorId?{...previous,pager,manualMode:true}:{id:newId,pager,manualMode:true,roleSource:"manual"});
+        form.hidden=false;basics.open=true;
+        if(C.homeId()!==approvedBrigade||!save("Screenshot attached. Enter or verify the event details manually."))throw Error("Access or storage changed");
+        committed=true;++loadToken;media=[...previousMedia.filter(x=>x.kind!=="pager"),original];mediaError=false;showMedia();return;
+      }
       let parsed={},warning="";
       try{const result=await scan(file);parsed=result.parsed;warning=result.warning;if(result.crop)original.crop=result.crop;}
-      catch{warning="Unable to read the pager. Add the screenshot again.";}
+      catch{warning="Unable to read the pager. Enter event details manually.";}
       if(!window.TurnoutDirectory.active()||C.homeId()!==approvedBrigade){status.textContent="Access changed. Previous draft kept.";return;}
       const next=parsedFields(parsed);
       // A failed re-upload must not destroy an existing turnout.
@@ -365,9 +392,10 @@
         reset({...previous,...next,incidentKind:previous.incidentKind||next.incidentKind,roleSource:"pager",pager,attendance:merged});
       }else{
         await M.write(M.draftKey(newId),[original]);staged=true;
-        reset({id:newId,...next,roleSource:"pager",manualMode:false,pager,attendance:nextAttendance});
+        reset({id:newId,...next,roleSource:"pager",manualMode:!next.number||!next.address||!next.date||!C.validTime(next.time),pager,attendance:nextAttendance});
       }
       refreshRole();form.hidden=false;
+      if(!val("role")||!val("number")||!val("address")||!val("date")||!C.validTime(val("time")))basics.open=true;
       if(C.homeId()!==approvedBrigade||!save(warning||"")){
         if(same)await M.write(M.draftKey(newId),previousMedia).catch(()=>{});
         else await M.erase(M.draftKey(newId)).catch(()=>{});
@@ -391,10 +419,10 @@
     const name=e.target.name;if(!name)return;
     if(name==="controlName"&&controlLocked)return;
     if(name==="controlName"&&window.TurnoutSaveNotes&&!window.TurnoutSaveNotes()){status.textContent="Save your Send notes before editing the control name.";return;}
-    if(name==="time"){
+    if(name==="time"&&e.target.type!=="time"){
       const d=val("time").replace(/\D/g,"").slice(0,4);set("time",d.length>2?d.slice(0,2)+":"+d.slice(2):d);
     }
-    if(name==="areaCode"){set("areaCode",val("areaCode").toUpperCase());roleSource="pager";refreshRole();}
+    if(name==="areaCode"){set("areaCode",val("areaCode").toUpperCase());if(!manualMode||!val("role")){roleSource="pager";refreshRole();}}
     if(name==="role"){roleSource="manual";if(val("role")==="Support")set("weather","");}
     if(name==="firstOnScene"){
       refreshCfaDetail("");
@@ -423,13 +451,13 @@
   byId("confirmControl").onclick=()=>{if(busy||!val("controlName"))return;if(window.TurnoutSaveNotes&&!window.TurnoutSaveNotes())return;controlLocked=true;save();};
   byId("unlockControl").onclick=()=>{if(busy)return;if(window.TurnoutSaveNotes&&!window.TurnoutSaveNotes())return;controlLocked=false;save();byId("controlName").focus();};
   form.addEventListener("input",e=>{if(e.target.tagName!=="SELECT"&&e.target.type!=="date")edit(e);});
-  form.addEventListener("change",e=>{if(e.target.tagName==="SELECT"||e.target.type==="date")edit(e);});
+  form.addEventListener("change",e=>{if(e.target.tagName==="SELECT"||e.target.type==="date"||e.target.type==="time")edit(e);});
   form.addEventListener("submit",e=>{e.preventDefault();if(!busy&&save())document.querySelector('nav button[data-page="responders"]').click();});
   window.addEventListener("turnoutResponseUpdated",()=>{const old=val("firstCfaDetail");refreshCfaDetail(old);if(old&&old!==val("firstCfaDetail")&&draftId&&!busy)save();});
   document.getElementById("clearEvent").onclick=()=>{
-    if(busy||!confirm("Clear the current draft and its responders? Saved turnouts will not be removed."))return;
+    if(busy||!D.active()||!confirm("Clear the current draft and its responders? Saved turnouts will not be removed."))return;
     try{
-      const old=draftId;localStorage.removeItem(key);++loadToken;reset();media=[];mediaError=false;showMedia();form.hidden=true;
+      const old=draftId;localStorage.removeItem(key);++loadToken;reset();media=[];mediaError=false;showMedia();form.hidden=true;manualButton.textContent="Enter event details manually";
       window.dispatchEvent(new Event("turnoutEventUpdated"));status.textContent="Draft cleared.";
       if(old)M.erase(M.draftKey(old)).catch(()=>{status.textContent="Draft cleared, but image storage could not be cleaned.";});
     }catch{status.textContent="Unable to clear draft.";}
