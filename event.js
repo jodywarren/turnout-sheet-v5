@@ -66,7 +66,7 @@
     document.getElementById("agencyDetails").open = false;
   }
   function collect() {
-    return {id:draftId,...Object.fromEntries(fields.map(f=>[f,val(f)])),controlLocked,debrief,aar,attendance,manualMode,incidentKind,vehicleMode,patients,noPatient,roleSource,pager:pagerData,agencies:collectAgencies(),controller:controller(),vehicles,weather:val("role")==="Support"?"":val("weather"),firstCfaDetail:val("firstOnScene")==="CFA"?val("firstCfaDetail"):""};
+    return {id:draftId,directoryBrigadeId:C.homeId(),...Object.fromEntries(fields.map(f=>[f,val(f)])),controlLocked,debrief,aar,attendance,manualMode,incidentKind,vehicleMode,patients,noPatient,roleSource,pager:pagerData,agencies:collectAgencies(),controller:controller(),vehicles,weather:val("role")==="Support"?"":val("weather"),firstCfaDetail:val("firstOnScene")==="CFA"?val("firstCfaDetail"):""};
   }
   function button(label,fn,cls=""){const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls;b.onclick=fn;return b;}
   function unknownButton(input){
@@ -210,6 +210,7 @@
     renderType();
   }
   function save(message = "") {
+    if(!window.TurnoutDirectory.active())return false;
     try {
       draftId ||= crypto.randomUUID();
       localStorage.setItem(key,JSON.stringify(collect()));
@@ -222,7 +223,7 @@
       return false;
     }
   }
-  function refreshRole() { if(roleSource === "pager") set("role",C.primaryRole(val("areaCode"),C.homeId())); }
+  function refreshRole() { if(C.homeId()&&roleSource === "pager") set("role",C.primaryRole(val("areaCode"),C.homeId())); }
   function matchBrigades(raw,parsed) {
     const tokens=new Set(String(parsed.messageText||raw||"").toUpperCase().match(/[A-Z0-9]+/g)||[]);
     const alert=parsed.alertAreaCode||"", paged=new Set(parsed.paged||[]);
@@ -330,6 +331,9 @@
   function parsedFields(parsed){return {number:parsed.event||"",date:parsed.date||"",time:String(parsed.time||"").slice(0,5),address:parsed.address||"",callType:parsed.dispatch||"",areaCode:parsed.alertAreaCode||"",dispatchFamily:parsed.incidentFamily||"",dispatchCode:parsed.dispatchCode||"",incidentKind:C.kindOf({dispatchFamily:parsed.incidentFamily,callType:[parsed.dispatch,parsed.messageText].filter(Boolean).join(" ")})};}
   fileInput.onchange=async()=>{
     const file=fileInput.files?.[0];if(!file||busy)return;
+    if(!await window.TurnoutDirectory.check()){fileInput.value="";return;}
+    if(busy)return;
+    const approvedBrigade=C.homeId();
     const previous=C.read(key,{}),priorId=draftId,previousMedia=media.slice();
     let newId=crypto.randomUUID(),staged=false,committed=false;
     lock(true);
@@ -338,6 +342,7 @@
       let parsed={},warning="";
       try{const result=await scan(file);parsed=result.parsed;warning=result.warning;if(result.crop)original.crop=result.crop;}
       catch{warning="Unable to read the pager. Add the screenshot again.";}
+      if(!window.TurnoutDirectory.active()||C.homeId()!==approvedBrigade){status.textContent="Access changed. Previous draft kept.";return;}
       const next=parsedFields(parsed);
       // A failed re-upload must not destroy an existing turnout.
       if(priorId&&(!next.number||!next.address||!next.date||!C.validTime(next.time))){
@@ -363,7 +368,7 @@
         reset({id:newId,...next,roleSource:"pager",manualMode:false,pager,attendance:nextAttendance});
       }
       refreshRole();form.hidden=false;
-      if(!save(warning||"")){
+      if(C.homeId()!==approvedBrigade||!save(warning||"")){
         if(same)await M.write(M.draftKey(newId),previousMedia).catch(()=>{});
         else await M.erase(M.draftKey(newId)).catch(()=>{});
         staged=false;reset(previous);form.hidden=!previous.id;updateImages();return;
@@ -429,13 +434,13 @@
       if(old)M.erase(M.draftKey(old)).catch(()=>{status.textContent="Draft cleared, but image storage could not be cleaned.";});
     }catch{status.textContent="Unable to clear draft.";}
   };
-  window.addEventListener("homeBrigadeUpdated",()=>{if(draftId&&roleSource==="pager"&&!busy){refreshRole();save();}});
+  window.addEventListener("homeBrigadeUpdated",()=>{if(draftId&&roleSource==="pager"&&!busy&&window.TurnoutDirectory.active()){refreshRole();save();}});
   window.TurnoutEvent={busy:()=>busy,mediaError:()=>mediaError,updateNotes:(id,notes,injuries)=>{
     if(id!==draftId||busy)return false;
     set("notes",notes);if(typeof injuries==="string")set("injuryNotes",injuries);return save();
   }};
   const old=C.read(key,{});
   reset(old);
-  if(old.id||old.number||old.address){form.hidden=false;if(!draftId)save();const before=val("role");refreshRole();if(val("role")!==before)save();updateSummary();}
+  if(old.id||old.number||old.address){form.hidden=false;if(!draftId&&window.TurnoutDirectory.active())save();const before=val("role");refreshRole();if(val("role")!==before)save();updateSummary();}
   updateImages();
 })();
