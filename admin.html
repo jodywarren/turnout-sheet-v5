@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Turnout Sheet | Administration</title>
 <link rel="stylesheet" href="admin.css?v=03">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script defer src="turnout-qr.js?v=01"></script>
-<script defer src="admin.js?v=04"></script>
+<script defer src="turnout-captcha.js?v=01"></script>
+<script defer src="admin.js?v=05"></script>
 </head>
 <body>
 <header class="app-header">
@@ -26,6 +27,11 @@
       <input id="email" type="email" autocomplete="username" required>
       <label for="password">Password</label>
       <input id="password" type="password" autocomplete="current-password" required>
+      <div id="securityCheck" hidden>
+        <div data-captcha-widget></div>
+        <p data-captcha-status class="notice error" role="status" aria-live="polite">Security check could not load. Refresh the page.</p>
+        <button data-captcha-retry class="secondary full" type="button" hidden>Retry security check</button>
+      </div>
       <button class="primary full" type="submit">Sign in</button>
     </form>
   </section>
@@ -97,6 +103,6 @@
     <div class="dialog-actions"><button id="cancelEditor" class="secondary" type="button">Cancel</button><button id="saveRecord" class="primary" type="submit">Save</button></div>
   </form>
 </dialog>
-<footer>Administration · Pilot 04 · Online access only</footer>
+<footer>Administration · Pilot 05 · Online access only</footer>
 </body>
 </html>
