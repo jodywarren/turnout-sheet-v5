@@ -292,7 +292,7 @@
     body:not(.directory-active) #setupButton { display: none !important; }
     .device-gate[hidden], .device-gate [hidden] { display: none !important; }
   </style>
-  <link rel="stylesheet" href="styles.css?v=6600">
+  <link rel="stylesheet" href="styles.css?v=6610">
 </head>
 
 <body>
@@ -307,7 +307,7 @@
     <button id="deviceRetry" type="button" disabled>Check access</button>
     <a id="deviceActivate" class="gate-link" href="./device-test.html" hidden>Activate this device</a>
     <button id="discardLegacyDraft" type="button" hidden>Discard previous draft</button>
-    <p class="gate-note">Online pilot. Use fictional records only. If you cannot verify access, use the existing paper turnout sheet.</p>
+    <p class="gate-note">Pilot only. Use fictional records. If access is unavailable, use the existing paper turnout sheet.</p>
   </section>
   <div class="topbar">
     <div id="incidentHeader" class="incident-banner" hidden>
@@ -317,6 +317,7 @@
       <strong id="controlDisplay" hidden></strong><span id="controlRole" aria-label="Brigade response" hidden></span><button id="unlockControl" type="button" aria-label="Unlock control name" hidden>🔒</button>
     </div>
     <div id="oicHeader" class="oic-banner" hidden><span id="oicName"></span><a id="oicPhone" hidden></a></div>
+  <p id="offlineNotice" role="status" hidden></p>
   <nav>
     <button data-page="event">Event</button>
     <button data-page="responders">Responders</button>
@@ -324,23 +325,27 @@
   </nav>
   </div>
 
-  <p id="offlineNotice" role="status" hidden>Offline: connect to the internet to verify device access.</p>
   <main>
     <section id="event">
       <button id="addPagerScreenshot" type="button">Add pager screenshot</button>
+      <button id="enterManualEvent" type="button">Enter event details manually</button>
 
       <p id="eventStatus" role="status"></p>
       <div id="pagerImages" class="local-images"></div>
       <form id="eventForm" hidden>
-        <input type="hidden" id="eventNumber" name="number">
-        <input type="hidden" id="eventAddress" name="address">
-        <input type="hidden" id="eventCallType" name="callType">
-        <input type="hidden" id="eventTime" name="time">
-        <input type="hidden" id="eventDate" name="date">
-        <input type="hidden" id="areaCode" name="areaCode">
-        <input type="hidden" id="dispatchFamily" name="dispatchFamily">
-        <input type="hidden" id="dispatchCode" name="dispatchCode">
-        <input type="hidden" id="eventRole" name="role">
+        <details id="incidentBasics" class="compact-details">
+          <summary>Event details</summary>
+          <div class="manual-event-fields">
+            <p><label for="eventNumber">Event number</label><input id="eventNumber" name="number" autocapitalize="characters" autocomplete="off" placeholder="Event number"></p>
+            <p><label for="eventAddress">Incident address</label><input id="eventAddress" name="address" autocomplete="off" placeholder="Street / location"></p>
+            <div class="event-date-time"><p><label for="eventDate">Date paged</label><input type="date" id="eventDate" name="date"></p><p><label for="eventTime">Time paged (24-hour)</label><input type="time" id="eventTime" name="time"></p></div>
+            <p><label for="eventCallType">Call type (optional)</label><input id="eventCallType" name="callType" autocapitalize="characters"></p>
+            <p><label for="areaCode">Pager area code (optional)</label><input id="areaCode" name="areaCode" autocapitalize="characters" autocomplete="off"></p>
+            <input type="hidden" id="dispatchFamily" name="dispatchFamily">
+            <input type="hidden" id="dispatchCode" name="dispatchCode">
+            <p><label for="eventRole">Brigade response</label><select id="eventRole" name="role"><option value="">Select Primary or Support</option><option>Primary</option><option>Support</option></select></p>
+          </div>
+        </details>
         <div id="firstOnSceneBlock">
           <select id="firstOnScene" name="firstOnScene" class="state-select" aria-label="Who arrived on scene first?">
             <option value="">First on scene?</option>
@@ -459,7 +464,7 @@
       <p id="installStatus" role="status"></p>
       <p><strong>Android (Chrome)</strong></p><ol><li>Open Turnout Sheet in Chrome.</li><li>Tap the three dots at the top right.</li><li>Tap <strong>Install and create shortcut</strong> (or Add to Home screen).</li><li>Choose Install if offered, then confirm.</li><li>Find Turnout Sheet on your home screen.</li></ol>
       <p><strong>iPhone (Safari)</strong></p><ol><li>Open Turnout Sheet in Safari.</li><li>Tap Share, then Add to Home Screen.</li><li>Choose Open as Web App if shown, then Add.</li></ol>
-      <p>This pilot requires an internet connection to verify device access.</p>
+      <p>Open online first. After a successful device check, limited offline access lasts up to 24 hours. Report contacts and map estimates require internet access.</p>
     </details>
     <details>
       <summary>Distance calculator (test only)</summary>
@@ -483,18 +488,17 @@
   </dialog>
 
 
-  <footer>Version 6.6.0 · Online pilot</footer>
+  <footer>Version 6.6.1 · Offline pilot</footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-  <script src="directory.js?v=6600"></script>
-  <script src="core.js?v=6600"></script>
+  <script src="directory.js?v=6610"></script>
+  <script src="core.js?v=6610"></script>
   <script src="media.js?v=6540"></script>
   <script src="vehicles.js?v=6500"></script>
-  <script src="app.js?v=6600"></script>
-  <script src="event.js?v=6600"></script>
+  <script src="app.js?v=6610"></script>
+  <script src="event.js?v=6610"></script>
   <script src="distance.js?v=6540"></script>
-  <script src="responders.js?v=6600"></script>
-  <script src="send.js?v=6600"></script>
-  <script src="install.js?v=6500"></script>
+  <script src="responders.js?v=6610"></script>
+  <script src="send.js?v=6610"></script>
+  <script src="install.js?v=6610"></script>
 </body>
 </html>
