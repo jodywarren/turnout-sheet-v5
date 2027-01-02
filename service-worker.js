@@ -1,26 +1,23 @@
 // Static app files only. Never cache reports, contacts, map requests or screenshots.
 // For each release, change the cache version and match the script URLs in index.html.
 const CACHE_PREFIX = "turnout-sheet-v5-shell-";
-const CACHE_NAME = CACHE_PREFIX + "6.5.4";
+const CACHE_NAME = CACHE_PREFIX + "6.6.0";
 const base = self.registration.scope;
 const url = path => new URL(path, base).href;
 const home = url("./");
 const index = url("./index.html");
 const required = [
   "./index.html",
-  "./styles.css?v=6540",
-  "./core.js?v=6540",
+  "./styles.css?v=6600",
+  "./directory.js?v=6600",
+  "./core.js?v=6600",
   "./media.js?v=6540",
   "./vehicles.js?v=6500",
-  "./app.js?v=6540",
-  "./setup.js",
-  "./members.js",
-  "./stations.js",
-  "./appliances.js",
-  "./event.js?v=6540",
+  "./app.js?v=6600",
+  "./event.js?v=6600",
   "./distance.js?v=6540",
-  "./responders.js?v=6540",
-  "./send.js?v=6540",
+  "./responders.js?v=6600",
+  "./send.js?v=6600",
   "./install.js?v=6500",
   "./manifest.json?v=6500",
   "./icon-192.png?v=6500",
