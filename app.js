@@ -2,6 +2,7 @@ const tabs = document.querySelectorAll("nav button");
 const pages = document.querySelectorAll("main > section");
 const C = window.TurnoutCore;
 function showPage(pageName) {
+  if(!window.TurnoutDirectory.active()&&pageName!=="event")return;
   if (!document.getElementById("send").hidden && window.TurnoutSaveNotes && !window.TurnoutSaveNotes()) { document.getElementById("sendStatus").textContent="Unable to save your notes. Copy them before leaving."; return; }
   const e = C.read("turnoutDemoIncident"), r = C.read("turnoutDemoResponse");
   let issues = [];
@@ -59,22 +60,14 @@ function setTheme(dark) {
 }
 themeButton.addEventListener("click",()=>setTheme(!document.body.classList.contains("dark")));
 const setup = document.getElementById("setup");
-const admin = document.getElementById("administration");
 const home = document.getElementById("homeBrigade");
 function refreshHome() {
-  home.replaceChildren(new Option("Select your brigade",""));
+  home.replaceChildren(new Option("No verified brigade",""));
   C.list("turnoutDemoBrigades").sort((a,b)=>a.name.localeCompare(b.name)).forEach(b=>home.add(new Option(b.name,C.id(b))));
   home.value = C.homeId();
 }
-home.addEventListener("change",()=>{
-  localStorage.setItem("turnoutHomeBrigade",JSON.stringify(home.value));
-  window.dispatchEvent(new Event("homeBrigadeUpdated"));
-  document.getElementById("homeStatus").textContent = "Brigade saved on this device.";
-});
 document.getElementById("setupButton").addEventListener("click",()=>{if(window.TurnoutSaveNotes&&!window.TurnoutSaveNotes())return;refreshHome();setup.showModal();});
 document.getElementById("closeSetup").addEventListener("click",()=>setup.close());
-document.getElementById("openAdministration").addEventListener("click",()=>{setup.close();admin.showModal();});
-document.getElementById("closeAdministration").addEventListener("click",()=>{admin.close();refreshHome();setup.showModal();});
 function refreshHeader() {
   const e = C.read("turnoutDemoIncident"), r = C.read("turnoutDemoResponse");
   const eventReady=C.eventIssues(e).length===0;
@@ -110,6 +103,7 @@ function refreshHeader() {
 }
 ["turnoutManualOpened","turnoutEventUpdated","turnoutResponseUpdated","membersUpdated","brigadesUpdated","homeBrigadeUpdated","stationsUpdated","appliancesUpdated"].forEach(ev=>window.addEventListener(ev,refreshHeader));
 window.addEventListener("brigadesUpdated",()=>{refreshHome();window.dispatchEvent(new Event("homeBrigadeUpdated"));});
+window.addEventListener("turnoutContactsUpdated",refreshHeader);
 setTheme(localStorage.getItem("turnoutTheme") === "dark");
 refreshHome();
 refreshHeader();
