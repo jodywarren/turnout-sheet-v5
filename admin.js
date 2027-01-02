@@ -3,7 +3,6 @@
   "use strict";
   const URL = "https://utpdbwwdqxucljybswct.supabase.co";
   const KEY = "sb_publishable_dNOlNmUn_eaOCbGHIdfm8Q_TWFJDvFf";
-  const OWNER = "8019f7bf-cba0-42f5-9633-9c47cad7b4b4";
   const $ = id => document.getElementById(id);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const byName = (a,b) => String(a).localeCompare(String(b),"en-AU",{sensitivity:"base"});
@@ -22,6 +21,10 @@
   const blank = () => Object.fromEntries(tableNames.map(t => [t,[]]));
   let db = null, verified = false, busy = false, data = blank(), tab = "brigades", editor = null, pendingFactor = null, factors = [], idle = null, expiry = null, generation = 0, ready = false;
   let devices = [], devicesReady = false, devicesError = false, inviteLink = "";
+  let adminRole = null, adminBrigade = null;
+  const isSystemAdmin = () => adminRole === "system_admin";
+  const canCreate = t => isSystemAdmin() || !["brigades","contributors"].includes(t);
+  const canRemove = t => isSystemAdmin() || t !== "brigades";
 
   function notice(message="", error=false) {
     const box = $("notice"); box.hidden = !message; box.textContent = message; box.classList.toggle("error",error);
@@ -47,6 +50,7 @@
   }
   function scrub() {
     verified = false; ready = false; data = blank(); editor = null; pendingFactor = null; factors = [];
+    adminRole = null; adminBrigade = null; $("adminScope").textContent = "";
     devices = []; devicesReady = false; devicesError = false; tab = "brigades"; clearInvite();
     $("recordList").replaceChildren(); $("stats").replaceChildren(); $("editorFields").replaceChildren();
     $("filterBrigade").replaceChildren(new Option("All brigades","")); $("search").value = "";
@@ -56,9 +60,9 @@
     if ($("editor").open) $("editor").close();
     clearTimeout(idle); clearTimeout(expiry);
   }
-  async function logout(message="Signed out.") {
+  async function logout(message="Signed out.", error=false) {
     const previous = db; db = null; ++generation;
-    scrub(); panel("loginPanel"); setBusy(false); notice(message);
+    scrub(); panel("loginPanel"); setBusy(false); notice(message,error);
     if (previous) try { await previous.auth.signOut({scope:"local"}); } catch { /* This tab keeps no persisted credentials. */ }
   }
   async function action(fn, onError=null) {
@@ -78,6 +82,31 @@
       auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"turnout-admin-session"},
       global:{fetch:(url,options)=>fetch(url,{...options,cache:"no-store"})}
     });
+  }
+  // The database determines eligibility, MFA state and brigade scope.
+  // Never grant access from an email address or a client-side account ID.
+  async function readAdminAccess(epoch) {
+    const access=unwrap(await db.rpc("turnout_admin_access")); assertCurrent(epoch);
+    if (!access || !["denied","mfa_required","active"].includes(access.status)) {
+      throw new Error("Administrator access could not be verified.");
+    }
+    if (access.status==="active" &&
+        !(access.role==="system_admin" ||
+          (access.role==="brigade_admin" && typeof access.brigade_id==="string" && access.brigade_id))) {
+      throw new Error("Administrator role could not be verified.");
+    }
+    return access;
+  }
+  async function verifyScope(epoch) {
+    let access;
+    try { access=await readAdminAccess(epoch); }
+    catch(e) { if(epoch===generation)await logout("Unable to verify administrator access. Sign in again.",true);return false; }
+    if(access.status!=="active" || access.role!==adminRole ||
+       (adminRole==="brigade_admin" && access.brigade_id!==adminBrigade)) {
+      await logout("Administrator access has changed. Sign in again.",true);
+      return false;
+    }
+    return true;
   }
   async function loadFactors(epoch) {
     const all = unwrap(await db.auth.mfa.listFactors()); assertCurrent(epoch);
@@ -102,8 +131,14 @@
       try { result=unwrap(await db.auth.signInWithPassword({email:$("email").value.trim(),password})); }
       catch(e) { db=null; throw e; }
       assertCurrent(epoch);
-      if (result.user?.id !== OWNER || result.user?.is_anonymous) {
-        await logout("This account is not authorised to administer Turnout Sheet."); return;
+      if (!result.user || result.user.is_anonymous) {
+        await logout("This account is not authorised to administer Turnout Sheet.",true); return;
+      }
+      let access;
+      try { access=await readAdminAccess(epoch); }
+      catch(e) { if(epoch===generation) await logout(errorText(e),true); return; }
+      if(access.status==="denied") {
+        await logout("This account is not authorised to administer Turnout Sheet.",true); return;
       }
       scheduleExpiry(result.session);
       panel("mfaPanel");
@@ -144,9 +179,17 @@
   async function enterDirectory(epoch) {
     const user=unwrap(await db.auth.getUser()).user; assertCurrent(epoch);
     const aal=unwrap(await db.auth.mfa.getAuthenticatorAssuranceLevel()); assertCurrent(epoch);
-    if(user?.id!==OWNER||aal.currentLevel!=="aal2")throw new Error("Administrator verification is incomplete.");
+    if(!user || user.is_anonymous || aal.currentLevel!=="aal2")throw new Error("Administrator verification is incomplete.");
+    let access;
+    try { access=await readAdminAccess(epoch); }
+    catch(e) { if(epoch===generation) await logout(errorText(e),true); return; }
+    if(access.status!=="active"){
+      await logout("Administrator verification or authorisation is incomplete.",true); return;
+    }
     const session=unwrap(await db.auth.getSession()).session; assertCurrent(epoch);
     scheduleExpiry(session);
+    adminRole=access.role; adminBrigade=access.role==="brigade_admin"?access.brigade_id:null;
+    $("adminScope").textContent=isSystemAdmin()?"System Administrator · All brigades":"Brigade Administrator";
     verified=true; panel("workspace"); await refreshDirectory(epoch);
   }
   function requireVerified() {
@@ -166,7 +209,12 @@
     }
   }
   async function refreshDirectory(epoch) {
-    requireVerified(); ready=false; $("recordList").replaceChildren(el("p","Loading directory…","empty"));
+    requireVerified(); ready=false;
+    const previousFilter=$("filterBrigade").value;
+    data=blank(); devices=[]; devicesReady=false; devicesError=false;
+    $("stats").replaceChildren(); $("recordList").replaceChildren(el("p","Loading directory…","empty")); $("addRecord").hidden=true;
+    $("filterBrigade").replaceChildren(new Option("Loading…",""));
+    if(!await verifyScope(epoch))return; assertCurrent(epoch);
     const requests=[
       ["brigades","id,name,pager_code",["id"]],
       ["stations","id,brigade_id,name,address,pager_code",["id"]],
@@ -178,7 +226,20 @@
     ];
     try {
       const results=await Promise.all(requests.map(([t,c,o])=>fetchRows(t,c,o,epoch))); assertCurrent(epoch);
-      data=Object.fromEntries(requests.map(([t],i)=>[t,results[i]])); ready=true; render();
+      data=Object.fromEntries(requests.map(([t],i)=>[t,results[i]]));
+      if(!isSystemAdmin() && (data.brigades.length!==1 || data.brigades[0].id!==adminBrigade ||
+          data.stations.some(r=>r.brigade_id!==adminBrigade) ||
+          data.appliances.some(r=>!data.stations.some(s=>s.id===r.station_id)) ||
+          data.members.some(r=>r.brigade_id!==adminBrigade) ||
+          data.member_contacts.some(r=>!data.members.some(m=>m.id===r.member_id)) ||
+          data.brigade_contributors.some(r=>r.brigade_id!==adminBrigade) ||
+          data.brigade_recipients.some(r=>r.brigade_id!==adminBrigade))) {
+        await logout("Unexpected directory scope. Access closed; contact the system administrator.",true); return;
+      }
+      if(!isSystemAdmin())$("adminScope").textContent="Brigade Administrator · "+data.brigades[0].name;
+      $("filterBrigade").replaceChildren(new Option("All brigades",""),...data.brigades.map(b=>new Option(b.name,b.id)));
+      $("filterBrigade").value=previousFilter;
+      ready=true; render();
     } catch(e) {
       if(epoch===generation){data=blank();$("stats").replaceChildren();$("filterBrigade").replaceChildren(new Option("All brigades",""));$("recordList").replaceChildren(el("p","Directory could not be loaded. Press Refresh to retry.","empty"));$("addRecord").hidden=true;}
       throw e;
@@ -217,15 +278,15 @@
   function render() {
     if(!verified||!ready)return;
     const selected=$("filterBrigade").value;
-    $("filterBrigade").replaceChildren(new Option("All brigades",""),...data.brigades.slice().sort((a,b)=>byName(a.name,b.name)).map(b=>new Option(b.name,b.id)));
-    $("filterBrigade").value=data.brigades.some(b=>b.id===selected)?selected:"";
+    $("filterBrigade").replaceChildren(...(isSystemAdmin()?[new Option("All brigades","")]:[]),...data.brigades.slice().sort((a,b)=>byName(a.name,b.name)).map(b=>new Option(b.name,b.id)));
+    $("filterBrigade").value=isSystemAdmin()?(data.brigades.some(b=>b.id===selected)?selected:""):adminBrigade;
     const stats=$("stats"); stats.replaceChildren();
     for(const t of ["brigades","stations","appliances","members"]){
       const box=el("div",undefined,"stat"); box.append(el("strong",String(data[t].length)),el("span",suppliers[t])); stats.append(box);
     }
     for(const b of $("tabs").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.tab===tab));
-    $("sectionTitle").textContent=suppliers[tab]; $("sectionHelp").textContent=help[tab];
-    $("addRecord").textContent=tab==="devices"?"Create invitation":tab==="recipients"?"Set recipient":"Add "+singular[tab]; $("addRecord").hidden=false;
+    $("sectionTitle").textContent=suppliers[tab]; $("sectionHelp").textContent=!isSystemAdmin()&&tab==="contributors"?"View or remove contributor links. Contact the system administrator to request a new cross-brigade link.":!isSystemAdmin()&&tab==="brigades"?"Manage your assigned brigade details.":help[tab];
+    $("addRecord").textContent=tab==="devices"?"Create invitation":tab==="recipients"?"Set recipient":"Add "+singular[tab]; $("addRecord").hidden=!canCreate(tab);
     renderRows();
   }
   function renderRows() {
@@ -240,19 +301,23 @@
       const row=el("article",undefined,"record"), identity=el("div"), actions=el("div",undefined,"record-actions");
       identity.append(el("strong",r.title),el("small",r.sub)); const info=el("div",r.info,"record-info");
       if(t!=="contributors")actions.append(control("Edit",()=>openEditor(t,r.row)));
-      actions.append(control("Remove",()=>removeRecord(t,r.row,r.title),"danger"));
+      if(canRemove(t))actions.append(control("Remove",()=>removeRecord(t,r.row,r.title),"danger"));
       row.append(identity,info,actions);root.append(row);
     }
   }
   const fmtDate = value => {
-    const d=new Date(value);return value&&Number.isFinite(d.getTime())?d.toLocaleString("en-AU",{dateStyle:"medium",timeStyle:"short"}):"";
+    const d=new Date(value);return value&&Number.isFinite(d.getTime())?d.toLocaleString("en-AU",{dateStyle:"medium",timeStyle:"short",hour12:false}):"";
   };
   async function refreshDevices(epoch) {
     requireVerified();devicesReady=false;devicesError=false;devices=[];
     if(tab==="devices")renderDeviceRows();
     try{
+      if(!await verifyScope(epoch))return; assertCurrent(epoch);
       const result=unwrap(await db.rpc("manage_turnout_devices",{p_action:"list"}));assertCurrent(epoch);
       if(!Array.isArray(result))throw new Error("Unexpected device list.");
+      if(!isSystemAdmin()&&result.some(d=>d.brigade_id!==adminBrigade)){
+        await logout("Unexpected device scope. Access closed; contact the system administrator.",true);return;
+      }
       devices=result;devicesReady=true;if(tab==="devices")renderDeviceRows();
     }catch(e){
       if(epoch===generation){devices=[];devicesReady=false;devicesError=true;if(tab==="devices")renderDeviceRows();}
@@ -323,7 +388,7 @@
     if(tab==="devices")action(async epoch=>refreshDevices(epoch));
   });
   $("search").addEventListener("input",renderRows); $("filterBrigade").addEventListener("change",renderRows);
-  $("refresh").addEventListener("click",()=>action(async epoch=>{if(tab==="devices")await refreshDevices(epoch);else await refreshDirectory(epoch);notice("Directory refreshed.");}));
+  $("refresh").addEventListener("click",()=>action(async epoch=>{if(tab==="devices")await refreshDevices(epoch);else await refreshDirectory(epoch);assertCurrent(epoch);notice("Directory refreshed.");}));
   $("signOut").addEventListener("click",()=>logout());
   $("addRecord").addEventListener("click",()=>openEditor(tab,null));
   function editorMessage(msg) { $("editorError").hidden=!msg; $("editorError").textContent=msg; }
@@ -347,6 +412,7 @@
   }
   function openEditor(t,r) {
     if(busy||!verified||!ready)return;
+    if(!r&&!canCreate(t)){notice("Contact the system administrator for this operation.",true);return;}
     if(t!=="brigades"&&!data.brigades.length){notice("Register a brigade first.",true);return;}
     if(t==="appliances"&&!data.stations.length){notice("Register a station first.",true);return;}
     if(["contributors","recipients"].includes(t)&&!data.members.length){notice("Register members first.",true);return;}
@@ -389,6 +455,7 @@
     action(async epoch=>{
       editorMessage(""); requireVerified();
       const {t,r,fields}=snapshot;
+      if(!r&&!canCreate(t))throw new Error("Contact the system administrator for this operation.");
       const v=k=>String(fields[k]?.value||"").trim();
       const required=k=>{ const value=v(k);if(!value)throw new Error("Complete all required fields.");return value; };
       let payload,table=tableFor(t);
@@ -437,6 +504,7 @@
   });
   function removeRecord(t,r,title) {
     if(busy||!verified||!ready)return;
+    if(!canRemove(t)){notice("Contact the system administrator for this operation.",true);return;}
     if(t==="brigades"&&(data.stations.some(x=>x.brigade_id===r.id)||data.members.some(x=>x.brigade_id===r.id)||data.brigade_contributors.some(x=>x.brigade_id===r.id)||data.brigade_recipients.some(x=>x.brigade_id===r.id))){notice("Remove this brigade's stations, members, contributor assignments and recipient first.",true);return;}
     if(t==="stations"&&data.appliances.some(x=>x.station_id===r.id)){notice("Remove or move this station's appliances first.",true);return;}
     if(t==="members"&&data.brigade_recipients.some(x=>x.member_id===r.id)){notice("Change this member's report recipient assignment first.",true);return;}
