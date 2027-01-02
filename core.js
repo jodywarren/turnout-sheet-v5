@@ -78,7 +78,7 @@
   function eventIssues(e) {
     const issues=[];
     if(!e?.id)return ["Start an event."];
-    if(!e.pager)issues.push("Add pager screenshot.");
+    if(!e.pager&&!e.manualMode)issues.push("Add pager screenshot or enter details manually.");
     if(!e.number)issues.push("Event number missing.");
     if(!e.address)issues.push("Incident address missing.");
     if(!e.date||!/^\d{4}-\d{2}-\d{2}$/.test(e.date))issues.push("Date missing.");
@@ -124,8 +124,12 @@
   // lists for existing completion and report checks.
   function issueDetails(e,r){
     const eventTarget=msg=>{
-      if(msg==="Start an event."||msg==="Add pager screenshot."||/^(Event number missing|Incident address missing|Date missing|Time paged missing)/.test(msg))return "addPagerScreenshot";
-      if(msg.startsWith("Primary or Support"))return homeId()?"addPagerScreenshot":"homeBrigade";
+      if(msg==="Start an event."||msg.startsWith("Add pager screenshot"))return "enterManualEvent";
+      if(msg.startsWith("Event number missing"))return "eventNumber";
+      if(msg.startsWith("Incident address missing"))return "eventAddress";
+      if(msg.startsWith("Date missing"))return "eventDate";
+      if(msg.startsWith("Time paged missing"))return "eventTime";
+      if(msg.startsWith("Primary or Support"))return homeId()?"eventRole":"homeBrigade";
       if(msg.startsWith("Confirm control"))return e?.controlName?.trim()?"confirmControl":"controlName";
       if(msg.startsWith("Select weather"))return "eventWeather";
       if(msg.startsWith("Select who arrived"))return "firstOnScene";
