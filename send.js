@@ -7,10 +7,7 @@
   let saving=false, pendingNotes=null;
   window.TurnoutSaveNotes=()=>pendingNotes?pendingNotes():true;
 
-  function read(key, fallback) {
-    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
-    catch { return fallback; }
-  }
+  function read(key,fallback) { return C.read(key,fallback); }
   function array(value) { return Array.isArray(value) ? value : []; }
   function text(value) { return typeof value === "string" ? value.trim() : ""; }
   function shown(value) { return text(value) || "Not recorded"; }
@@ -99,7 +96,7 @@
     section("People",peopleLines.filter((x,i)=>x||i>0));
     const controller=incident.controller||{};
     const summary=[];
-    if(officer)brigadeResponse.push("OIC: "+officer.name+(officer.phone?" "+officer.phone:""));
+    if(officer)brigadeResponse.push("OIC: "+officer.name);
     if(controller.agency)brigadeResponse.push("Incident controlled by "+(controller.agency==="Police"?"Police":[controller.agency==="Other"?controller.agencyName||"Other":controller.agency,controller.name,controller.station,controller.number].filter(Boolean).join(", ")));
     section("Brigade response",brigadeResponse);
     if(C.injured(current)&&text(current.injuryNotes??incident.injuryNotes))summary.push("Injury notes: "+text(current.injuryNotes??incident.injuryNotes));
@@ -129,6 +126,7 @@
     document.querySelector('nav button[data-page="' + page + '"]').click();
   }
   async function copyReport(report, preview, feedback = status) {
+    if(!D.active())return;
     try {
       if (!navigator.clipboard?.writeText) throw Error("Clipboard unavailable");
       await navigator.clipboard.writeText(report);
@@ -157,42 +155,29 @@
   function memberName(member) {
     return C.capName([text(member.firstName), text(member.lastName)].filter(Boolean).join(" "));
   }
-  // The pilot recipient rules are Captain + attending officers. Phone numbers
-  // come exclusively from the local member registry.
-  const officerNames=new Set(["pauldimartino","richielester","tylersmith","blakegrinterwest","jodytuuta","jodietuuta","jodiewarrentuuta"]);
-  const captainNames=new Set(["jodytuuta","jodietuuta","jodiewarrentuuta"]);
-  const nameKey=name=>String(name||"").toLowerCase().replace(/[^a-z]/g,"");
-  function resolveRecipients(incident,response,brigades,members){
-    const empty={brigade:null,primary:null,primaryMessage:"Captain's mobile not configured.",others:[]};
-    if(!incident?.id||response?.draftId!==incident.id)return empty;
-    const brigade=array(brigades).find(b=>(b.id||b.code)===response.brigadeId);
-    if(!brigade)return empty;
-    const registry=new Map(array(members).filter(m=>m.id).map(m=>[m.id,m]));
-    const makeRecipient=m=>{
-      if(!m)return null;
-      const name=memberName(m),mobile=normaliseMobile(m.phone);
-      return name?{id:m.id,name,mobile}:null;
-    };
-    const nominated=registry.get(brigade.recipientId);
-    const isConn=/CONN/i.test(brigade.code||brigade.name||"");
-    const captain=isConn?(array(members).find(m=>m.brigadeId===(brigade.id||brigade.code)&&captainNames.has(nameKey(memberName(m))))||null):nominated;
-    const primary=makeRecipient(captain);
-    const primaryMessage=primary?.mobile?"":"Captain's mobile not configured in Administration.";
-    const people=[...array(response.trucks).flatMap(t=>array(t.crew)),...array(response.otherResponders?.direct)];
-    const seen=new Set(primary?[primary.id]:[]);
-    const others=[];
-    for(const p of people){
-      const m=registry.get(p.memberId),recipient=makeRecipient(m);
-      if(!recipient||!officerNames.has(nameKey(recipient.name))||seen.has(recipient.id))continue;
-      seen.add(recipient.id);others.push({...recipient,isOic:p.memberId===response.oicMemberId});
-    }
-    others.sort((a,b)=>Number(b.isOic)-Number(a.isOic)||a.name.localeCompare(b.name));
-    return {brigade,primary,primaryMessage,others};
+  // Only the nominated report recipient and attending officers belonging to the
+  // approved brigade are requested from the restricted server-side function.
+  const D=window.TurnoutDirectory;
+  function officerIds(incident,response,members){
+    if(!incident?.id||response?.draftId!==incident.id||response.brigadeId!==D.home())return [];
+    const own=new Set(array(members).filter(m=>m.brigadeId===response.brigadeId&&m.isOfficer).map(m=>m.id));
+    return [...new Set([...array(response.trucks).flatMap(t=>array(t.crew)),...array(response.otherResponders?.direct)].map(p=>p.memberId).filter(id=>own.has(id)))].sort();
   }
-  function currentRecipients() {
-    return resolveRecipients(read("turnoutDemoIncident", null),
-      read("turnoutDemoResponse", null), read("turnoutDemoBrigades", []),
-      read("turnoutDemoMembers", []));
+  function currentOfficerIds(){
+    return officerIds(read("turnoutDemoIncident",null),read("turnoutDemoResponse",null),C.list("turnoutDemoMembers"));
+  }
+  function resolveRecipients(incident,response,brigades,members){
+    const empty={primary:null,others:[],loaded:false};
+    if(!D.active()||!incident?.id||response?.draftId!==incident.id||response.brigadeId!==D.home())return empty;
+    const result=D.contacts(officerIds(incident,response,members));
+    if(!result)return empty;
+    const makeRecipient=m=>m?{id:m.id,name:memberName(m),mobile:normaliseMobile(m.mobile),isOic:m.id===response.oicMemberId}:null;
+    const primary=makeRecipient(result.recipient);
+    const others=result.officers.map(makeRecipient).filter(Boolean).sort((a,b)=>Number(b.isOic)-Number(a.isOic)||a.name.localeCompare(b.name));
+    return {primary,others,loaded:true};
+  }
+  function currentRecipients(){
+    return resolveRecipients(read("turnoutDemoIncident",null),read("turnoutDemoResponse",null),C.list("turnoutDemoBrigades"),C.list("turnoutDemoMembers"));
   }
   function smsUri(mobile, report) {
     const number = normaliseMobile(mobile);
@@ -214,7 +199,7 @@
     const {report}=currentReport();
     const recipients=currentRecipients();
     const recipient=manual?{name:"other brigade",mobile:normaliseMobile(expected.mobile)}:[recipients.primary,...recipients.others].filter(Boolean).find(r=>r.id===expected.id);
-    if(C.sendIssues(incident,read("turnoutDemoResponse",null)).length||incident?.id!==draftId||!report||report!==expectedReport||
+    if(!D.active()||C.sendIssues(incident,read("turnoutDemoResponse",null)).length||incident?.id!==draftId||!report||report!==expectedReport||
        !recipient?.mobile||recipient.mobile!==expected.mobile||(!manual&&recipient.name!==expected.name)){
       render();status.textContent="Report or recipient changed. Review before sending.";return;
     }
@@ -229,13 +214,32 @@
     }catch{status.textContent="Unable to open SMS. Use Copy report and your phone's Messages app.";}
   }
   function smsPanel(report,draftId,blocked){
-    const {primary,others}=currentRecipients();
+    const {primary,others,loaded}=currentRecipients();
     const panel=element("div",undefined,"sms-panel");
+    panel.id="secureSmsPanel";
+    const feedback=element("p",loaded?(primary?.mobile?"Report contacts verified.":"No nominated recipient mobile configured. Contact your administrator or enter a number manually."):"Load verified report contacts when ready to send.","sms-contact-status");
+    feedback.setAttribute("role","status");
+    const load=button(loaded?"Refresh report contacts":"Load report contacts",async()=>{
+      load.disabled=true;select.disabled=true;send.disabled=true;feedback.textContent="Checking report contacts…";
+      try{
+        const ids=currentOfficerIds();
+        await D.loadContacts(ids);
+        if(D.active()&&panel.isConnected)panel.replaceWith(smsPanel(report,draftId,blocked));
+      }catch{
+        D.clearContacts(false);window.dispatchEvent(new Event("turnoutContactsUpdated"));
+        const currentPanel=document.getElementById("secureSmsPanel");
+        const message=currentPanel?.querySelector(".sms-contact-status");
+        if(message)message.textContent="Could not verify report contacts. Check access and try again.";
+      }
+      finally{load.disabled=blocked;}
+    });
+    load.disabled=blocked;
+    panel.append(feedback,load);
     const label=element("label","Send to");const select=element("select");select.id="smsMember";label.htmlFor=select.id;
     const placeholder=element("option","Select recipient");placeholder.value="";placeholder.disabled=true;placeholder.hidden=true;select.append(placeholder);
     const recipients=[primary,...others].filter(Boolean);
     for(const recipient of recipients){
-      const option=element("option",recipient.name+(recipient.id===primary?.id?" (Captain)":recipient.isOic?" (OIC)":"")+(recipient.mobile?" · "+recipient.mobile:" · no mobile"));
+      const option=element("option",recipient.name+(recipient.id===primary?.id?" (Report recipient)":recipient.isOic?" (OIC)":"")+(recipient.mobile?" · "+recipient.mobile:" · no mobile"));
       option.value=recipient.id;option.disabled=!recipient.mobile;select.append(option);
     }
     const other=element("option","Other brigade / number");other.value="__manual__";select.append(other);
@@ -295,7 +299,7 @@
       brigade: text(brigade?.name),
       report,
       warnings: warnings.slice(),
-      oic: C.officer(incident,current)?{name:C.officer(incident,current).name,phone:C.officer(incident,current).phone}:null,
+      oic: C.officer(incident,current)?{name:C.officer(incident,current).name}:null,
       patients: incident?.attendance?.some(a=>a.name==="Ambulance Victoria"&&a.status==="attended")&&!incident.noPatient?array(incident.patients).map(p=>({name:text(p.name),gender:text(p.gender),age:text(p.age)})):[],
       savedAt: now
     };
@@ -312,7 +316,7 @@
     });
   }
   async function saveCurrent(expectedDraft,expectedReport,feedback) {
-    if(saving)return;
+    if(saving||!D.active())return;
     const incident=read("turnoutDemoIncident",null), response=read("turnoutDemoResponse",null);
     const brigades=read("turnoutDemoBrigades",[]);
     const {report,warnings}=currentReport(), issues=C.sendIssues(incident,response);
@@ -333,12 +337,13 @@
       if((old||warnings.length)&&!confirm((old?"Update the saved copy? ":"")+(warnings.length?"There are "+warnings.length+" items to review. Save anyway?":"")))return;
       if(items.length){mediaKey="archive:"+crypto.randomUUID();await M.write(mediaKey,items);record.mediaKey=mediaKey;}
       record.mediaSignature=signature;
-      if(read("turnoutDemoIncident",null)?.id!==expectedDraft||JSON.stringify(read("turnoutDemoIncident",null)?.patients||[])!==JSON.stringify(incident.patients||[])||currentReport().report!==report||
+      if(!D.active()||read("turnoutDemoIncident",null)?.id!==expectedDraft||JSON.stringify(read("turnoutDemoIncident",null)?.patients||[])!==JSON.stringify(incident.patients||[])||currentReport().report!==report||
          C.sendIssues(read("turnoutDemoIncident"),read("turnoutDemoResponse")).length||
          JSON.stringify((await M.read(M.draftKey(expectedDraft))).map(x=>[x.id,x.crop?.size||0]))!==signature){
         throw Error("Draft changed while saving.");
       }
       // Merge with the latest archive so another saved turnout is not lost.
+      if(!D.active())throw Error("Access changed");
       const latest=loadSaved(), n=latest.findIndex(r=>sameRecord(r,record));
       if(n>=0){if(latest[n].savedAt!==old?.savedAt)throw Error("Saved copy changed.");latest[n]=record;}
       else latest.push(record);
@@ -360,7 +365,7 @@
     archiveList.replaceChildren();
     archiveStatus.textContent = "";
     try {
-      const records = loadSaved();
+      const records = loadSaved().filter(r=>r.brigadeId===D.home());
       const matches = filterSaved(records,archiveSearch.value);
       archiveStatus.textContent = matches.length + " of " + records.length + " saved turnouts";
       if (!matches.length) {
@@ -385,7 +390,8 @@
   }
   function showSaved(expected) {
     let record;
-    try { record = loadSaved().find(r => sameRecord(r,expected)); }
+    if(!D.active())return;
+    try { record = loadSaved().find(r => r.brigadeId===D.home()&&sameRecord(r,expected)); }
     catch {
       archiveStatus.textContent = "Saved turnouts could not be read.";
       return;
@@ -451,6 +457,7 @@
     );
   }
   function openArchive() {
+    if(!D.active())return;
     archiveSearch.value = "";
     renderArchiveList();
     if (!archiveDialog.open) archiveDialog.showModal();
@@ -464,6 +471,7 @@
     pendingNotes=null;
     content.replaceChildren();
     status.textContent = "";
+    if(!D.active())return;
     const {report,warnings} = currentReport();
     if (!report) {
       content.append(button("Add pager screenshot",()=>go("event")));
@@ -511,16 +519,25 @@
     }
     content.append(sms,actions);
     function dirty(){
-      saveNotes.disabled=false;actions.hidden=true;sms.hidden=true;
+      saveNotes.disabled=false;actions.hidden=true;const currentPanel=document.getElementById("secureSmsPanel");if(currentPanel)currentPanel.hidden=true;
       status.textContent="Update notes before copying or sending.";
       pendingNotes=()=>window.TurnoutEvent.updateNotes(incident.id,notes.value);
     }
     notes.addEventListener("input",dirty);
   }
-  window.TurnoutReport = Object.freeze({buildReport,currentReport,normaliseMobile,resolveRecipients,smsUri,makeSavedRecord,filterSaved});
+  window.TurnoutReport = Object.freeze({buildReport,currentReport,normaliseMobile,resolveRecipients,officerIds,smsUri,makeSavedRecord,filterSaved});
   window.addEventListener("turnoutPageChanged",e=>{if(e.detail==="send")render();});
   window.addEventListener("turnoutEventUpdated",render);
-  window.addEventListener("turnoutResponseUpdated",()=>{if(!document.getElementById("send").hidden)render();});
+  window.addEventListener("turnoutResponseUpdated",()=>{D.clearContacts();if(!document.getElementById("send").hidden)render();});
+  window.addEventListener("turnoutContactsUpdated",()=>{
+    const panel=document.getElementById("secureSmsPanel");
+    if(panel?.isConnected&&D.active()){
+      const {report}=currentReport(),draft=read("turnoutDemoIncident",null);
+      const replacement=smsPanel(report,draft?.id,Boolean(C.sendIssues(draft,read("turnoutDemoResponse",null)).length));
+      replacement.hidden=panel.hidden;panel.replaceWith(replacement);
+    }
+  });
+  window.addEventListener("turnoutDirectoryLocked",()=>{pendingNotes=null;releaseArchiveMedia();content.replaceChildren();});
   window.addEventListener("brigadesUpdated",render);
   window.addEventListener("membersUpdated",render);
   render();
