@@ -14,6 +14,10 @@
     purgeMainCache();
   };
   const $ = id => document.getElementById(id);
+  const security = window.TurnoutCaptcha?.create($("securityCheck")) || {
+    show:()=>{$("securityCheck").hidden=false;}, hide:()=>{$("securityCheck").hidden=true;},
+    take:()=>null, reset:()=>{}
+  };
   const validCode = code => /^[a-f0-9]{64}$/.test(code);
   let db = null, busy = false, hasSession = false, state = "", generation = 0;
   const unwrap = ({data,error}) => {if(error)throw error;return data;};
@@ -30,6 +34,8 @@
     $("stateTitle").parentElement.dataset.state=kind;
     $("activatePanel").hidden=!(kind==="unapproved"||kind==="invalid");
     $("forget").hidden=!hasSession;
+    if (!$("activatePanel").hidden && !hasSession && document.visibilityState==="visible") security.show();
+    else security.hide();
   }
   function showResult(result,uid) {
     if(result?.status==="revoked"){
@@ -99,17 +105,25 @@
     const code=$("invite").value.trim().toLowerCase();
     if(!validCode(code)){notice("Enter the 64-character invitation code.");return;}
     action(async epoch=>{
-      clear();setState("checking","Activating device","Checking the invitation with the administrator's database.");
       let session;
       try{
         session=await getSession();if(!current(epoch))return;
+        let captchaToken=null;
         if(!session){
-          const data=unwrap(await db.auth.signInAnonymously());
+          captchaToken=security.take();
+          if(!captchaToken){
+            setState("unapproved","Not activated","Complete the security check, then activate your device.");
+            notice("Complete the security check before activating.");return;
+          }
+        }
+        clear();setState("checking","Activating device","Checking the invitation with the administrator's database.");
+        if(!session){
+          const data=unwrap(await db.auth.signInAnonymously({options:{captchaToken}}));
           session=data.session;hasSession=!!session;if(!current(epoch))return;
           if(!session?.user?.is_anonymous)throw new Error("Device session was not created");
         }
       }catch(e){
-        if(current(epoch)){setState("invalid","Device sign-in unavailable","The test device could not establish a session.");notice("Check internet access and whether anonymous sign-ins are enabled in Supabase.");}
+        if(current(epoch)){setState("invalid","Device sign-in unavailable","The test device could not establish a session.");notice("Check internet access, complete a new security check and ask your administrator whether device sign-ins are enabled.");}
         return;
       }
       try{
@@ -138,10 +152,10 @@
   });
   // Remove displayed directory when leaving the page. Recheck on returning.
   document.addEventListener("visibilitychange",()=>{
-    if(document.visibilityState!=="visible"){clear();++generation;setBusy(false);return;}
+    if(document.visibilityState!=="visible"){clear();security.hide();++generation;setBusy(false);return;}
     if(db)action(check);
   });
-  window.addEventListener("pagehide",()=>{clear();$("invite").value="";++generation;setBusy(false);});
+  window.addEventListener("pagehide",()=>{clear();security.hide();$("invite").value="";++generation;setBusy(false);});
   window.addEventListener("pageshow",event=>{if(event.persisted&&db)action(check);});
   window.addEventListener("offline",()=>{++generation;setBusy(false);setState("error","Access not verified","Internet access is required.");});
   window.addEventListener("online",()=>{if(db&&document.visibilityState==="visible")action(check);});
