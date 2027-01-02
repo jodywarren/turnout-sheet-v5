@@ -19,13 +19,7 @@
     openResponseDetails.clear();
   }
 
-  function read(key, fallback) {
-    try {
-      return JSON.parse(localStorage.getItem(key)) ?? fallback;
-    } catch {
-      return fallback;
-    }
-  }
+  function read(key,fallback) { return window.TurnoutCore.read(key,fallback); }
   function list(key) {
     const items = read(key, []);
     return Array.isArray(items) ? items : [];
@@ -47,6 +41,7 @@
     document.querySelector('nav button[data-page="' + page + '"]').click();
   }
   function save(message = "") {
+    if(!window.TurnoutDirectory.active())return false;
     try {
       reconcileOic();
       localStorage.setItem(responseKey, JSON.stringify(state));
@@ -60,6 +55,7 @@
     }
   }
   function sync() {
+    if(!window.TurnoutDirectory.active())return;
     const next = read(eventKey, null);
     if (!next?.id) {
       incident = null;
@@ -220,7 +216,7 @@
       const matched=members.filter(m=>m.id&&memberName(m)&&!assigned.has(m.id)&&(query.length?query.every(part=>normaliseName(memberName(m)).includes(part)):suggested(m)))
       .sort((a,b)=>Number(suggested(b))-Number(suggested(a))||memberName(a).localeCompare(memberName(b)));
       results.replaceChildren();results.hidden=false;
-      if(!matched.length)results.append(element("p",members.length?"No available matching members.":"No registered members. Add members in Administration."));
+      if(!matched.length)results.append(element("p",members.length?"No available matching members.":"No available members. Contact your brigade administrator."));
       for(const member of matched.slice(0,50)){
         const choice=button("",()=>{
           if(allResponders().some(({person})=>person.memberId===member.id)||truck&&peopleIn(group).length>=5){render("Member already assigned or truck full.");return;}
@@ -229,7 +225,7 @@
           if(truck)person.driver=false;
           peopleIn(group).push(person);const ok=save();render(ok?memberName(member)+" added.":"Unable to save.");
         });
-        choice.className="crew-suggestion";choice.append(element("strong",memberName(member)),element("small",brigadeMap.get(member.brigadeId)?.name||""));results.append(choice);
+        choice.className="crew-suggestion";choice.append(element("strong",memberName(member)),element("small",brigadeMap.get(member.brigadeId)?.name||member.brigadeName||""));results.append(choice);
       }
       if(matched.length>50)results.append(element("p","Keep typing to narrow the list."));
     }
@@ -403,6 +399,7 @@
 
   function render(message = "") {
     content.replaceChildren();
+    if(!window.TurnoutDirectory.active())return;
     status.textContent = message;
     if (!incident || !state) {
       content.append(
@@ -422,7 +419,7 @@
     const pagedStations = new Set(incident.pager?.stationIds || []);
 
     content.append(element("p",brigadeMap.get(state.brigadeId)?.name||"Brigade not selected","brigade-line"));
-    if (!state.brigadeId) content.append(button("Choose brigade in Setup",()=>document.getElementById("setupButton").click()));
+    if (!state.brigadeId) content.append(button("Check access in Setup",()=>document.getElementById("setupButton").click()));
 
 
     const fleet=window.TurnoutCore.fleetSlots(brigades,stations,appliances,state.brigadeId,state.trucks);
@@ -433,7 +430,7 @@
       return name;
     }
     function activate(slot,code){
-      if(!state.brigadeId){status.textContent="Select your brigade in Setup.";return;}
+      if(!state.brigadeId){status.textContent="Check device access in Setup.";return;}
       if(state.trucks.some(t=>t.applianceId===slot.applianceId||t.fleetSlot&&t.fleetSlot===slot.fleetSlot))return;
       state.noResponse=state.noResponse.filter(k=>k!==(slot.fleetSlot||slot.applianceId));
       state.trucks.push({id:crypto.randomUUID(),applianceId:slot.applianceId,fleetSlot:slot.fleetSlot||"",name:slot.name,stationId:slot.stationId||"",brigadeId:slot.brigadeId||state.brigadeId,code,km:"",crew:[],delay:"No",fourWD:"Not used",cancelled:false});
@@ -506,7 +503,7 @@
       baRow.append(baLabel,count,button("Use crew count",()=>{delete truck.baSets;save();render();}));details.append(baRow,element("p",ba+" BA users selected in crew.","crew-count"));
       fields.append(details);card.append(header,codeEditor,fields);content.append(card);
     }
-    if(!fleet.front.length&&!state.trucks.length)content.append(element("p","No home appliances registered. Set them up in Administration."));
+    if(!fleet.front.length&&!state.trucks.length)content.append(element("p","No home appliances registered. Contact your brigade administrator."));
     const printed=new Set();
     for(const slot of fleet.front){if(slot.truck){renderTruck(slot.truck,slot.name);printed.add(slot.truck.id);}else inactiveCard(slot);}
     // Keep existing active legacy appliances to avoid deleting recorded crew.
@@ -540,5 +537,6 @@
   // Refresh suggestions when the Responders tab is opened.
   window.addEventListener("turnoutPageChanged",e=>{if(e.detail==="responders")sync();});
   window.addEventListener("homeBrigadeUpdated",sync);
+  window.addEventListener("turnoutDirectoryLocked",()=>{resetDistanceTools();incident=null;state=null;content.replaceChildren();});
   sync();
 })();
