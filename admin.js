@@ -4,6 +4,10 @@
   const URL = "https://utpdbwwdqxucljybswct.supabase.co";
   const KEY = "sb_publishable_dNOlNmUn_eaOCbGHIdfm8Q_TWFJDvFf";
   const $ = id => document.getElementById(id);
+  const security = window.TurnoutCaptcha?.create($("securityCheck")) || {
+    show:()=>{$("securityCheck").hidden=false;}, hide:()=>{$("securityCheck").hidden=true;},
+    take:()=>null, reset:()=>{}
+  };
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const byName = (a,b) => String(a).localeCompare(String(b),"en-AU",{sensitivity:"base"});
   const cap = s => String(s || "").trim().replace(/(^|[\s'’\-])\p{L}/gu, c => c.toUpperCase());
@@ -34,6 +38,7 @@
   function panel(which) {
     for (const id of ["loginPanel","mfaPanel","workspace"]) $(id).hidden = id !== which;
     $("signOut").hidden = which === "loginPanel";
+    if (which === "loginPanel") security.show(); else security.hide();
   }
   function setBusy(value) {
     busy = value;
@@ -123,13 +128,18 @@
   }
   $("loginForm").addEventListener("submit",event=>{
     event.preventDefault();
+    if (busy) return;
+    const captchaToken=security.take();
+    if (!captchaToken) { notice("Complete the security check before signing in.",true); return; }
     action(async epoch=>{
-      db=makeClient();
       const password=$("password").value;
       $("password").value="";
       let result;
-      try { result=unwrap(await db.auth.signInWithPassword({email:$("email").value.trim(),password})); }
-      catch(e) { db=null; throw e; }
+      try {
+        db=makeClient();
+        result=unwrap(await db.auth.signInWithPassword({email:$("email").value.trim(),password,options:{captchaToken}}));
+      }
+      catch(e) { db=null; security.reset(); throw e; }
       assertCurrent(epoch);
       if (!result.user || result.user.is_anonymous) {
         await logout("This account is not authorised to administer Turnout Sheet.",true); return;
@@ -522,8 +532,9 @@
     });
   }
   for(const type of ["pointerdown","keydown"])document.addEventListener(type,()=>{if(db)resetIdle();},{passive:true});
-  window.addEventListener("pagehide",()=>{db=null;++generation;scrub();panel("loginPanel");});
+  window.addEventListener("pagehide",()=>{db=null;++generation;scrub();panel("loginPanel");security.hide();});
   window.addEventListener("pageshow",event=>{if(event.persisted)window.location.reload();});
+  security.show();
   // The server policies, not this front-end check, authorise every database operation.
-  if(!window.supabase?.createClient){notice("The online database connection could not be loaded. Refresh the page when you have internet access.",true);$("loginForm").querySelector("button").disabled=true;}
+  if(!window.supabase?.createClient){notice("The online database connection could not be loaded. Refresh the page when you have internet access.",true);$("loginForm").querySelector('button[type="submit"]').disabled=true;}
 })();
