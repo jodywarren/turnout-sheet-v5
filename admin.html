@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="admin.css?v=03">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script defer src="turnout-qr.js?v=01"></script>
-<script defer src="admin.js?v=03"></script>
+<script defer src="admin.js?v=04"></script>
 </head>
 <body>
 <header class="app-header">
@@ -20,7 +20,7 @@
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
   <section id="loginPanel" class="auth-card">
     <h1>Administrator sign in</h1>
-    <p class="muted">Restricted to the registered administrator.</p>
+    <p class="muted">Restricted to authorised administrators.</p>
     <form id="loginForm">
       <label for="email">Email address</label>
       <input id="email" type="email" autocomplete="username" required>
@@ -51,7 +51,7 @@
     </div>
   </section>
   <section id="workspace" hidden>
-    <div class="workspace-heading"><div><p class="eyebrow">Sydney database</p><h1>Brigade directory</h1></div><button id="refresh" type="button" class="secondary">Refresh</button></div>
+    <div class="workspace-heading"><div><p id="adminScope" class="eyebrow"></p><h1>Brigade directory</h1></div><button id="refresh" type="button" class="secondary">Refresh</button></div>
     <div class="stats" id="stats" aria-label="Directory totals"></div>
     <nav id="tabs" aria-label="Administration sections">
       <button type="button" data-tab="brigades">Brigades</button>
@@ -97,6 +97,6 @@
     <div class="dialog-actions"><button id="cancelEditor" class="secondary" type="button">Cancel</button><button id="saveRecord" class="primary" type="submit">Save</button></div>
   </form>
 </dialog>
-<footer>Administration · Pilot 03 · Online access only</footer>
+<footer>Administration · Pilot 04 · Online access only</footer>
 </body>
 </html>
