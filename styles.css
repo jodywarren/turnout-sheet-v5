@@ -416,3 +416,15 @@ body.dark nav button.tab-complete:not(.active) { color:#b1e4c4; }
 .gate-link { padding:13px; color:var(--text); border:1px solid var(--border); border-radius:6px; font-weight:bold; text-decoration:none; }
 .gate-note { font-size:.9rem; }
 .sms-contact-status { font-size:.9rem; }
+
+/* Offline pilot: an unobtrusive, persistent attention banner and manual fallback. */
+#offlineNotice { margin:0; border-left:5px solid #a8262d; background:#fff1ed; color:#7b2521; font-size:.85rem; font-weight:600; padding:7px 10px; line-height:1.35; }
+body.dark #offlineNotice { background:#41282a; color:#ffdad5; }
+#offlineNotice[hidden] { display:none !important; }
+#enterManualEvent { width:100%; margin:8px 0; min-height:44px; }
+.manual-event-fields { padding:0 10px 8px; }
+.manual-event-fields p { margin:.6rem 0; }
+.event-date-time { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+.event-date-time p { min-width:0; }
+.event-date-time input { min-width:0; width:100%; }
+@media(max-width:340px){.event-date-time {grid-template-columns:1fr;} }
