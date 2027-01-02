@@ -1,6 +1,7 @@
 // Shared local draft, display and validation helpers.
 (() => {
   const read = (key, fallback = null) => {
+    if(window.TurnoutDirectory.handles(key))return window.TurnoutDirectory.read(key,fallback);
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
     catch { return fallback; }
   };
@@ -17,7 +18,7 @@
   const officer = (e,r,members = list("turnoutDemoMembers")) => {
     if (!e?.id || r?.draftId !== e.id) return null;
     const p = [...(r?.trucks || []).flatMap(t => t.crew || []), ...(r?.otherResponders?.direct || [])].find(p => p.memberId && p.memberId === r.oicMemberId);
-    return p ? {...p, phone: String(members.find(m => m.id === p.memberId)?.phone || "").trim()} : null;
+    return p ? {...p, phone: window.TurnoutDirectory.phone(p.memberId)} : null;
   };
   function primaryRole(area, brigadeId) {
     const a = String(area || "").trim().toUpperCase();
@@ -100,7 +101,7 @@
   }
   function responseIssues(e,r) {
     const issues=[];
-    if(!homeId()||r?.brigadeId!==homeId())issues.push("Select your brigade in Setup.");
+    if(!homeId()||r?.brigadeId!==homeId())issues.push("Verify device access in Setup.");
     if(!e?.id||r?.draftId!==e.id)return [...issues,"Add responders and select the OIC."];
     const fleet=fleetSlots(list("turnoutDemoBrigades"),list("turnoutDemoStations"),list("turnoutDemoAppliances"),r.brigadeId,r.trucks||[]);
     for(const slot of fleet.front)if(!slot.truck&&!(r.noResponse||[]).includes(slot.fleetSlot||slot.applianceId))issues.push(slot.name+": confirm response or did not respond.");
@@ -155,7 +156,7 @@
       return "eventForm";
     };
     const responseTarget=msg=>{
-      if(msg.startsWith("Select your brigade"))return "homeBrigade";
+      if(msg.startsWith("Verify device access"))return "homeBrigade";
       if(msg.startsWith("Enter injury notes"))return "responseInjuryNotes";
       if(msg.startsWith("Select OIC")||msg.startsWith("Add responders")){
         const p=[...(r?.trucks||[]).flatMap(t=>t.crew||[]),...(r?.otherResponders?.direct||[])][0];
@@ -219,12 +220,14 @@
         const matches=registered.filter(a=>canonical(a)===fleetSlot);
         const existing=trucks.find(t=>!usedTrucks.has(t.id)&&(t.fleetSlot===fleetSlot||matches.some(a=>a.id===t.applianceId)||canonical(t)===fleetSlot));
         const registeredMatch=matches.find(a=>a.id===existing?.applianceId)||matches[0];
-        matches.forEach(a=>used.add(a.id));
+        if(!registeredMatch)continue;
+        used.add(registeredMatch.id);
         if(existing)usedTrucks.add(existing.id);
         front.push({fleetSlot,name,applianceId:registeredMatch?.id||"local-"+fleetSlot,stationId:registeredMatch?.stationId||station?.id||"",brigadeId:registeredMatch?.brigadeId||station?.brigadeId||home,truck:existing});
       }
-    }else{
-      registered.filter(a=>a.brigadeId===home).sort((a,b)=>a.name.localeCompare(b.name)).forEach(a=>{
+    }
+    {
+      registered.filter(a=>a.brigadeId===home&&!used.has(a.id)).sort((a,b)=>a.name.localeCompare(b.name)).forEach(a=>{
         used.add(a.id);
         const truck=trucks.find(t=>t.applianceId===a.id);
         if(truck)usedTrucks.add(truck.id);
