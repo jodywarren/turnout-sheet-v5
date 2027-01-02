@@ -4,7 +4,6 @@
   const help = document.getElementById("installHelp");
   const button = document.getElementById("installApp");
   const message = document.getElementById("installStatus");
-  const offline = document.getElementById("offlineNotice");
   const mode = window.matchMedia("(display-mode: standalone)");
   let prompt = null;
 
@@ -12,7 +11,6 @@
     const installed = mode.matches || navigator.standalone === true;
     help.hidden = false;
     button.hidden = installed || !prompt;
-    offline.hidden = navigator.onLine !== false;
   }
 
   window.addEventListener("beforeinstallprompt", event => {
