@@ -8,7 +8,7 @@ function showPage(pageName) {
   let issues = [];
   if (pageName !== "event") {
     if(window.TurnoutEvent?.busy()){pageName="event";issues=["Wait until the screenshot finishes saving."];}
-    else if(pageName==="responders"&&!e?.id){pageName="event";issues=["Add a pager screenshot first."];}
+    else if(pageName==="responders"&&!e?.id){pageName="event";issues=["Add a pager screenshot or enter event details first."];}
   }
   pages.forEach(page => page.hidden = page.id !== pageName);
   tabs.forEach(tab => {
