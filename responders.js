@@ -291,17 +291,18 @@
   }
 
   function distanceStillCurrent(job) {
-    return Boolean(state && incident && state.draftId === job.draftId &&
+    return Boolean(window.TurnoutDirectory.online() && state && incident && state.draftId === job.draftId &&
       state.trucks.includes(job.truck) && incident.address === job.address &&
       stationAddress(job.truck) === job.station && job.truck.km === job.km);
   }
 
   function renderDistanceTools(truck) {
     const panel = element("div", undefined, "distance-tools");
+    if(!window.TurnoutDirectory.online()){panel.append(element("p","Offline: enter one-way kilometres manually."));return panel;}
     const pending = distanceJobs.get(truck.id);
     const previous = distanceResults.get(truck.id);
     const calc = button(pending ? "Calculating..." : "Calculate km (test)", async () => {
-      if (distanceJobs.has(truck.id)) return;
+      if (!window.TurnoutDirectory.online()||distanceJobs.has(truck.id)) return;
       const address = String(incident?.address || "").trim();
       const station = stationAddress(truck);
       if (!address || !station) {
@@ -537,6 +538,7 @@
   // Refresh suggestions when the Responders tab is opened.
   window.addEventListener("turnoutPageChanged",e=>{if(e.detail==="responders")sync();});
   window.addEventListener("homeBrigadeUpdated",sync);
+  window.addEventListener("turnoutAccessModeChanged",()=>{resetDistanceTools();render();});
   window.addEventListener("turnoutDirectoryLocked",()=>{resetDistanceTools();incident=null;state=null;content.replaceChildren();});
   sync();
 })();
