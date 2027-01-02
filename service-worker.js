@@ -1,24 +1,24 @@
 // Static app files only. Never cache reports, contacts, map requests or screenshots.
 // For each release, change the cache version and match the script URLs in index.html.
 const CACHE_PREFIX = "turnout-sheet-v5-shell-";
-const CACHE_NAME = CACHE_PREFIX + "6.6.0";
+const CACHE_NAME = CACHE_PREFIX + "6.6.1";
 const base = self.registration.scope;
 const url = path => new URL(path, base).href;
 const home = url("./");
 const index = url("./index.html");
 const required = [
   "./index.html",
-  "./styles.css?v=6600",
-  "./directory.js?v=6600",
-  "./core.js?v=6600",
+  "./styles.css?v=6610",
+  "./directory.js?v=6610",
+  "./core.js?v=6610",
   "./media.js?v=6540",
   "./vehicles.js?v=6500",
-  "./app.js?v=6600",
-  "./event.js?v=6600",
+  "./app.js?v=6610",
+  "./event.js?v=6610",
   "./distance.js?v=6540",
-  "./responders.js?v=6600",
-  "./send.js?v=6600",
-  "./install.js?v=6500",
+  "./responders.js?v=6610",
+  "./send.js?v=6610",
+  "./install.js?v=6610",
   "./manifest.json?v=6500",
   "./icon-192.png?v=6500",
   "./icon-512.png?v=6500"
@@ -66,17 +66,20 @@ self.addEventListener("fetch", event => {
   // Only the home page and explicit static assets are handled by this worker.
   if (!isHome && !assets.has(request.url)) return;
   event.respondWith((async () => {
+    const cache=await caches.open(CACHE_NAME);
+    const saved=await cache.match(isHome?index:request.url);
+    if(!isHome&&saved)return saved;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),5000);
     try {
-      // Revalidate online so newly deployed scripts/pages are not hidden by our cache.
-      return await fetch(request, {cache: "no-cache"});
+      const response=await fetch(request,{cache:"no-cache",signal:controller.signal});
+      if(response.ok||!saved)return response;
+      return saved;
     } catch {
-      const cache = await caches.open(CACHE_NAME);
-      const saved = await cache.match(isHome ? index : request.url);
-      if (saved) return saved;
+      if(saved)return saved;
       return new Response("Not available offline. Open Turnout Sheet online first.", {
-        status: 503,
-        headers: {"Content-Type": "text/plain; charset=utf-8"}
+        status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}
       });
-    }
+    }finally{clearTimeout(timer);}
   })());
 });
