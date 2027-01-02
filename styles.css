@@ -405,3 +405,14 @@ body.dark nav button.tab-complete:not(.active) { color:#b1e4c4; }
 #controlDisplay { flex:0 1 auto; }
 #unlockControl { margin-left:auto; }
 #event .agency-contact { scroll-margin-top:190px; }
+
+
+/* Online device approval */
+.device-gate { background:var(--surface); border:1px solid var(--border); border-left:5px solid #a8262d; border-radius:8px; margin:20px auto; padding:20px; max-width:min(520px,calc(100% - 24px)); }
+.device-gate[data-state="checking"] { border-left-color:var(--border); }
+.device-gate h2 { margin-top:0; font-size:1.3rem; }
+.device-gate p { line-height:1.5; }
+.device-gate button,.gate-link { display:block; width:100%; min-height:48px; margin:10px 0; text-align:center; }
+.gate-link { padding:13px; color:var(--text); border:1px solid var(--border); border-radius:6px; font-weight:bold; text-decoration:none; }
+.gate-note { font-size:.9rem; }
+.sms-contact-status { font-size:.9rem; }
