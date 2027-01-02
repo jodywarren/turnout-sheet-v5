@@ -168,7 +168,7 @@
   }
   function resolveRecipients(incident,response,brigades,members){
     const empty={primary:null,others:[],loaded:false};
-    if(!D.active()||!incident?.id||response?.draftId!==incident.id||response.brigadeId!==D.home())return empty;
+    if(!D.online()||!incident?.id||response?.draftId!==incident.id||response.brigadeId!==D.home())return empty;
     const result=D.contacts(officerIds(incident,response,members));
     if(!result)return empty;
     const makeRecipient=m=>m?{id:m.id,name:memberName(m),mobile:normaliseMobile(m.mobile),isOic:m.id===response.oicMemberId}:null;
@@ -199,7 +199,7 @@
     const {report}=currentReport();
     const recipients=currentRecipients();
     const recipient=manual?{name:"other brigade",mobile:normaliseMobile(expected.mobile)}:[recipients.primary,...recipients.others].filter(Boolean).find(r=>r.id===expected.id);
-    if(!D.active()||C.sendIssues(incident,read("turnoutDemoResponse",null)).length||incident?.id!==draftId||!report||report!==expectedReport||
+    if(!D.online()||C.sendIssues(incident,read("turnoutDemoResponse",null)).length||incident?.id!==draftId||!report||report!==expectedReport||
        !recipient?.mobile||recipient.mobile!==expected.mobile||(!manual&&recipient.name!==expected.name)){
       render();status.textContent="Report or recipient changed. Review before sending.";return;
     }
@@ -217,6 +217,10 @@
     const {primary,others,loaded}=currentRecipients();
     const panel=element("div",undefined,"sms-panel");
     panel.id="secureSmsPanel";
+    if(!D.online()){
+      panel.append(element("p","Offline: report contacts cannot be verified. Save or copy the report and reconnect before sending through Turnout Sheet.","sms-contact-status"));
+      return panel;
+    }
     const feedback=element("p",loaded?(primary?.mobile?"Report contacts verified.":"No nominated recipient mobile configured. Contact your administrator or enter a number manually."):"Load verified report contacts when ready to send.","sms-contact-status");
     feedback.setAttribute("role","status");
     const load=button(loaded?"Refresh report contacts":"Load report contacts",async()=>{
@@ -349,7 +353,7 @@
       else latest.push(record);
       writeSaved(latest);mediaKey="";
       if(old?.mediaKey)M.erase(old.mediaKey).catch(()=>{});
-      feedback.textContent="Turnout saved on this device, including original images.";
+      feedback.textContent=items.length?"Turnout saved on this device, including original images.":"Turnout saved on this device.";
     }catch{
       if(mediaKey)M.erase(mediaKey).catch(()=>{});
       feedback.textContent="Unable to save turnout. Check storage or review the draft before trying again.";
@@ -474,7 +478,7 @@
     if(!D.active())return;
     const {report,warnings} = currentReport();
     if (!report) {
-      content.append(button("Add pager screenshot",()=>go("event")));
+      content.append(button("Start event",()=>go("event")));
       return;
     }
     const incident=read("turnoutDemoIncident",null), response=read("turnoutDemoResponse",null);
