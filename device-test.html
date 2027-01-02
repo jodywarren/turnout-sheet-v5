@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self'; img-src 'self' data:; connect-src https://utpdbwwdqxucljybswct.supabase.co https://challenges.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Turnout Sheet | Device test</title>
 <link rel="stylesheet" href="admin.css?v=03">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
-<script defer src="device-test.js?v=02"></script>
+<script defer src="turnout-captcha.js?v=01"></script>
+<script defer src="device-test.js?v=03"></script>
 </head>
 <body>
 <header class="app-header">
@@ -27,6 +28,11 @@
     <form id="activateForm">
       <label for="invite">Invitation code</label>
       <input id="invite" type="text" maxlength="64" pattern="[a-fA-F0-9]{64}" required autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Scan invitation QR or paste the code">
+      <div id="securityCheck" hidden>
+        <div data-captcha-widget></div>
+        <p data-captcha-status class="notice error" role="status" aria-live="polite">Security check could not load. Refresh the page.</p>
+        <button data-captcha-retry class="secondary full" type="button" hidden>Retry security check</button>
+      </div>
       <button type="submit" id="activate" class="primary full">Activate device</button>
     </form>
   </section>
@@ -43,6 +49,6 @@
   </div>
   <p class="pilot-note muted">Test only. No turnout reports or phone numbers are downloaded. Internet access is required for each directory check.</p>
 </main>
-<footer>Device activation pilot 02</footer>
+<footer>Device activation pilot 03</footer>
 </body>
 </html>
