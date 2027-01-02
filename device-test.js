@@ -4,6 +4,15 @@
   const URL = "https://utpdbwwdqxucljybswct.supabase.co";
   const KEY = "sb_publishable_dNOlNmUn_eaOCbGHIdfm8Q_TWFJDvFf";
   const STORAGE = "turnout-device-pilot-session";
+  const purgeMainCache=()=>{try{localStorage.removeItem("turnoutDirectoryOfflineV1");}catch{}};
+  const markMainRevoked=expectedUid=>{
+    try{
+      const session=JSON.parse(localStorage.getItem(STORAGE)||"null");
+      if(expectedUid&&session?.user?.id!==expectedUid)return;
+      if(session?.user?.is_anonymous===true&&session.user.id)localStorage.setItem("turnoutDirectoryRevokedV1",session.user.id);
+    }catch{}
+    purgeMainCache();
+  };
   const $ = id => document.getElementById(id);
   const validCode = code => /^[a-f0-9]{64}$/.test(code);
   let db = null, busy = false, hasSession = false, state = "", generation = 0;
@@ -22,11 +31,13 @@
     $("activatePanel").hidden=!(kind==="unapproved"||kind==="invalid");
     $("forget").hidden=!hasSession;
   }
-  function showResult(result) {
+  function showResult(result,uid) {
     if(result?.status==="revoked"){
+      markMainRevoked(uid);
       $("invite").value="";setState("revoked","Access revoked","Your administrator has withdrawn this device's access. Contact them for a new invitation.");return;
     }
     if(result?.status==="unapproved"){
+      purgeMainCache();
       setState("unapproved","Not activated","This browser has not been approved by an administrator.");return;
     }
     if(result?.status!=="active"||!result.brigade?.id||
@@ -67,6 +78,7 @@
   async function getSession(){
     const session=unwrap(await db.auth.getSession()).session;
     hasSession=!!session;
+    if(!session||!session.user?.is_anonymous)purgeMainCache();
     if(session&&!session.user?.is_anonymous)throw new Error("Unexpected account. Forget this test device and use a new invitation.");
     return session;
   }
@@ -75,8 +87,9 @@
     try{
       const session=await getSession();if(!current(epoch))return;
       if(!session){setState("unapproved","Not activated","Scan a private invitation QR code or enter its code.");return;}
-      const result=unwrap(await db.rpc("turnout_device_pilot",{}));if(!current(epoch))return;
-      showResult(result);
+      const result=unwrap(await db.rpc("turnout_device_pilot",{}));
+      if(result?.status==="revoked")markMainRevoked(session.user.id);else if(result?.status==="unapproved")purgeMainCache();
+      if(!current(epoch))return;showResult(result,session.user.id);
     }catch(e){
       if(current(epoch)){setState("error","Access not verified","Connect to the internet and press Check access.");notice("The device could not verify its approval. No directory information is displayed.");}
     }
@@ -87,8 +100,9 @@
     if(!validCode(code)){notice("Enter the 64-character invitation code.");return;}
     action(async epoch=>{
       clear();setState("checking","Activating device","Checking the invitation with the administrator's database.");
+      let session;
       try{
-        let session=await getSession();if(!current(epoch))return;
+        session=await getSession();if(!current(epoch))return;
         if(!session){
           const data=unwrap(await db.auth.signInAnonymously());
           session=data.session;hasSession=!!session;if(!current(epoch))return;
@@ -101,13 +115,13 @@
       try{
         const result=unwrap(await db.rpc("turnout_device_pilot",{p_invite:code}));if(!current(epoch))return;
         if(result?.status==="active")$("invite").value="";
-        showResult(result);
+        showResult(result,session.user.id);
       }catch(e){
         if(!current(epoch))return;
         // Check status again in case activation succeeded but its response was lost.
         try{
           const result=unwrap(await db.rpc("turnout_device_pilot",{}));if(!current(epoch))return;
-          if(result?.status==="active"||result?.status==="revoked"){$("invite").value="";showResult(result);return;}
+          if(result?.status==="active"||result?.status==="revoked"){$("invite").value="";showResult(result,session.user.id);return;}
         }catch{}
         if(current(epoch)){setState("invalid","Invitation not accepted","It may be expired, already used, revoked, or unavailable.");notice("Ask the administrator for a fresh invitation, or check your connection and try again.");}
       }
@@ -117,7 +131,7 @@
   $("forget").addEventListener("click",()=>{
     if(!confirm("Forget this test device? You will need a fresh invitation to activate again."))return;
     action(async epoch=>{
-      clear();$("invite").value="";
+      clear();$("invite").value="";purgeMainCache();
       try{await db.auth.signOut({scope:"local"});const session=unwrap(await db.auth.getSession()).session;hasSession=!!session;if(!current(epoch))return;if(session)throw new Error("Session still present");setState("unapproved","Device forgotten","A fresh invitation is required.");}
       catch(e){if(current(epoch)){setState("error","Could not forget device","Check your connection and try again.");}}
     });
